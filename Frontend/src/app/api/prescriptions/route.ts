@@ -100,14 +100,29 @@ export async function GET(req: Request) {
   if (auth.error) return auth.error;
   const { user } = auth;
 
-  try {
-    const { searchParams } = new URL(req.url);
-    const mrn = searchParams.get('mrn')?.trim();
+  const { searchParams } = new URL(req.url);
+  const mrn = searchParams.get('mrn')?.trim();
 
-    if (!mrn) {
+  if (!mrn) {
+    if (user.role === "patient") {
       return NextResponse.json({ error: "MRN is required" }, { status: 400 });
     }
+    try {
+      const prescriptions = await withDbTimeout(
+        prisma.prescription.findMany({
+          where: user.role === "admin" ? {} : { organizationId: user.organizationId },
+          orderBy: { updatedAt: 'desc' },
+          take: 25,
+        }),
+        2000
+      );
+      return NextResponse.json({ data: prescriptions, prescriptions });
+    } catch {
+      return NextResponse.json({ data: [], prescriptions: [], fallback: true });
+    }
+  }
 
+  try {
     const patient = await withDbTimeout(
       prisma.patient.findUnique({
         where: { mrn },
@@ -127,8 +142,7 @@ export async function GET(req: Request) {
     }
 
     return NextResponse.json({ data: patient.prescriptions[0] });
-  } catch (error) {
-    console.error("Failed to fetch prescription:", error);
-    return NextResponse.json({ error: "Failed to fetch data" }, { status: 500 });
+  } catch {
+    return NextResponse.json({ data: null, fallback: true });
   }
 }

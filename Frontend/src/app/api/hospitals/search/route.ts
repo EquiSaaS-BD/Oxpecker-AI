@@ -48,7 +48,7 @@ const hospitals: Hospital[] = [
     rating: 4.7,
     website: 'https://www.squarehospital.com',
     phone: '+880-2-8159457',
-    photoUrl: '/placeholders/hospital-1.jpg',
+    photoUrl: '/images/hospital-placeholder.jpg',
   },
   {
     id: 'hosp-002',
@@ -72,7 +72,7 @@ const hospitals: Hospital[] = [
     rating: 4.6,
     website: 'https://www.uhlbd.com',
     phone: '+880-2-8836000',
-    photoUrl: '/placeholders/hospital-2.jpg',
+    photoUrl: '/images/hospital-placeholder.jpg',
   },
   {
     id: 'hosp-003',
@@ -95,7 +95,7 @@ const hospitals: Hospital[] = [
     rating: 4.3,
     website: 'https://www.labaidgroup.com',
     phone: '+880-2-9116551',
-    photoUrl: '/placeholders/hospital-3.jpg',
+    photoUrl: '/images/hospital-placeholder.jpg',
   },
   {
     id: 'hosp-004',
@@ -115,7 +115,7 @@ const hospitals: Hospital[] = [
     rating: 4.8,
     website: 'https://www.nhf.org.bd',
     phone: '+880-2-9006903',
-    photoUrl: '/placeholders/hospital-4.jpg',
+    photoUrl: '/images/hospital-placeholder.jpg',
   },
   {
     id: 'hosp-005',
@@ -139,7 +139,7 @@ const hospitals: Hospital[] = [
     rating: 4.5,
     website: 'https://www.evercarebd.com',
     phone: '+880-2-8431661',
-    photoUrl: '/placeholders/hospital-5.jpg',
+    photoUrl: '/images/hospital-placeholder.jpg',
   },
   {
     id: 'hosp-006',
@@ -163,7 +163,7 @@ const hospitals: Hospital[] = [
     rating: 4.2,
     website: 'https://www.ibnsinatrust.com',
     phone: '+880-2-9144001',
-    photoUrl: '/placeholders/hospital-6.jpg',
+    photoUrl: '/images/hospital-placeholder.jpg',
   },
 ];
 
@@ -203,7 +203,7 @@ export async function GET(request: NextRequest) {
       rating: r.rating,
       website: r.website || '',
       phone: r.phone || '',
-      photoUrl: r.photoUrl || '/placeholders/hospital-1.jpg',
+      photoUrl: r.photoUrl || '/images/hospital-placeholder.jpg',
     }));
   } catch {}
 
