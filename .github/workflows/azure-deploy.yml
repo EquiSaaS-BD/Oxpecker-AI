@@ -32,10 +32,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install --target=".python_packages/lib/site-packages" -r requirements.txt
 
+      - name: Run Backend Automated Tests
+        working-directory: Backend
+        env:
+          PYTHONPATH: ".python_packages/lib/site-packages:."
+        run: |
+          python -m pip install asyncpg
+          python -m pytest -v
+
       - name: Create Backend Deployment Package
         run: |
           cd Backend
-          zip -r ../backend-deploy.zip . -x "__pycache__/*" "tests/*" "*.git*"
+          zip -r ../backend-deploy.zip . -x "__pycache__/*" "tests/*" "*.git*" ".pytest_cache/*"
 
       - name: Deploy to Azure Web App (Backend)
         uses: azure/webapps-deploy@v3
@@ -65,6 +73,13 @@ jobs:
       - name: Generate Prisma Client
         working-directory: Frontend
         run: npx prisma generate
+
+      - name: Run TypeScript Typecheck & Automated Tests
+        working-directory: Frontend
+        run: |
+          npm install --no-save tsx
+          npx tsc --noEmit
+          npm test
 
       - name: Build Next.js Production Standalone App
         working-directory: Frontend

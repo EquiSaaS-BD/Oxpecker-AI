@@ -1,47 +1,57 @@
 আসসালামু আলাইকুম।
 
-একটি দৃশ্য কল্পনা করুন। বাংলাদেশের প্রত্যন্ত অঞ্চলের একটি পরিবারে হঠাৎ কেউ গুরুতর অসুস্থ হয়ে পড়েছেন। তারা জানেন না কোন বিশেষজ্ঞ ডাক্তার দেখাবেন, কোন হাসপাতাল ভালো, ডাক্তার কোথায় বসেন, কিংবা খরচ সাধ্যের মধ্যে কি না। তার ওপর আছে পুরোনো প্রেসক্রিপশন আর টেস্ট রিপোর্টের কাগজের বোঝা নিয়ে হাসপাতাল থেকে হাসপাতালে দৌড়াদৌড়ি।
+একটি বাস্তব দৃশ্য কল্পনা করুন। বাংলাদেশের প্রত্যন্ত অঞ্চলের একটি পরিবারে হঠাৎ কেউ গুরুতর অসুস্থ হয়ে পড়েছেন। তারা জানেন না কোন বিশেষজ্ঞ ডাক্তার দেখাবেন, কোন হাসপাতাল ভালো, বা ওষুধের আসল দাম কত। হাতে আছে অস্পষ্ট হাতে লেখা প্রেসক্রিপশন আর দুর্বোধ্য ইংরেজি ল্যাব রিপোর্ট—আর বিদেশে থাকা সন্তানও (NRB) বুঝতে পারছেন না দেশে থাকা বাবা-মায়ের রিপোর্ট আসলে কী বলছে।
 
-এই বাস্তবতা বদলাতেই আমরা তৈরি করেছি Oxpecker AI - উন্নত দেশগুলোর আদলে বাংলাদেশের জন্য একটি স্মার্ট ও সেন্ট্রালাইজড ডিজিটাল হেলথকেয়ার সিস্টেম।
+এই বাস্তবতা বদলাতেই আমরা তৈরি করেছি **Oxpecker AI** — বাংলাদেশের জন্য **সমন্বিত** দ্বিভাষিক (বাংলা, বাংলিশ ও ইংরেজি) ডিজিটাল স্বাস্থ্য অবকাঠামো ও ক্লিনিক্যাল ইন্টেলিজেন্স প্ল্যাটফর্ম।
 
-এখানে যে কেউ বাংলায় লিখে বা ভয়েসে নিজের সমস্যা বললেই সাথে সাথে উপযুক্ত বিশেষজ্ঞ ডাক্তার, ভালো হাসপাতাল, দূরত্ব, ফি এবং চিকিৎসার সম্ভাব্য খরচ দেখিয়ে দেবে। আর এখান থেকেই সরাসরি ডাক্তারের অ্যাপয়েন্টমেন্ট ও হাসপাতালের সিট বুক করা যাবে।
+**১. আমাদের মূল উদ্ভাবন (Core Innovation):**
+- **Deterministic-First ল্যাব রিপোর্ট বিশ্লেষক:** শুধু LLM-এর অনুমানের ওপর নির্ভর না করে, আমাদের কোড নিজেই রেফারেন্স রেঞ্জ, CKD-EPI eGFR এবং প্রিন্টেড রেঞ্জ যাচাই করে `স্বাভাবিক / কম / বেশি` ফ্ল্যাগ দেয়—এরপর সহজ বাংলায় **"কেন এই ফলাফল"** ব্যাখ্যা করে।
+- **৫-স্তরের ক্লিনিক্যাল সেফটি ও প্রেসক্রিপশন ইন্টেলিজেন্স:** পাতলা বা অস্পষ্ট হাতে লেখা প্রেসক্রিপশন স্ক্যান করে **২১,৭১৪+ ডিজিডিএ-যাচাইকৃত ওষুধের** নির্ভুল পয়সা-স্তরের দাম ও জেনেরিক বিকল্প দেখায় এবং ডুপ্লিকেট থেরাপি, Drug-Drug Interaction, অ্যালার্জি ও প্রেগন্যান্সি/কিডনি/লিভার কন্ট্রাইন্ডিকেশন ধরতে পারে।
+- **ইন্টারনেটবিহীন এয়ার-গ্যাপড `YUNET1:` স্মার্ট HealthPass QR:** সড়ক দুর্ঘটনায় অজ্ঞান রোগীর QR কোড ইন্টারনেট ছাড়াই `<৫০ মিলিসেকেন্ডে` HMAC-SHA256 দিয়ে যাচাই করে রক্তের গ্রুপ, অ্যালার্জি ও ইমার্জেন্সি কনট্যাক্ট সামনে আনে—সাথে আছে বায়োমেট্রিক ফেস-ম্যাচিং।
 
-তবে আমাদের সবচেয়ে বড় উদ্যোগ-সবার জন্য একটি সম Oxpecker AI ন্বিত ডিজিটাল মেডিকেল পরিচয় ও স্বাস্থ্য রেকর্ড ব্যবস্থা।
+**২. টেকনিক্যাল আর্কিটেকচার ও AI Explainability:**
+আমাদের সিস্টেম লাইভ চলছে **Microsoft Azure**-এ (`oxpecker-web` Next.js 15 + `oxpecker-api` FastAPI + PostgreSQL/Prisma)। চ্যাট ও ট্রায়াজে রয়েছে **৬-টিয়ারের AI Failover পাইপলাইন** (Nebius Nemotron-70B → Azure OpenAI → OpenAI → Groq → Gemini → ১৫০টি রোগ ও ৯,৬০০টি ভেরিফাইড কেসের লোকাল ক্লিনিক্যাল RAG)। প্রতি ক্ষেত্রেই AI কীভাবে সিদ্ধান্ত নিয়েছে তা `"কেন এই ফলাফল"` ও নিবন্ধিত ডাক্তারের `"ডাক্তার যাচাই করেছেন"` (Human-in-the-Loop) ব্যাজ দিয়ে স্পষ্ট থাকে।
 
-আরেকটি মুহূর্ত ভাবুন। সড়ক দুর্ঘটনায় গুরুতর আহত হয়ে একজন অজ্ঞান হয়ে পড়েছেন। কেউ তার পরিচয়, রক্তের গ্রুপ, ডায়াবেটিস বা কোনো ওষুধে অ্যালার্জি আছে কি না-কিছুই জানে না। সরকারি সমন্বয়ে Oxpecker AI-এর মাধ্যমে অনুমোদিত চিকিৎসকরা শুধু তার ফিঙ্গারপ্রিন্ট বা ছবি দিয়ে ডেটাবেসে চেক করলেই মুহূর্তেই তার সম্পূর্ণ মেডিকেল ইতিহাস-অ্যালার্জি, পূর্ববর্তী রোগ, নিয়মিত ওষুধ, প্রেসক্রিপশন ও ডায়াগনস্টিক রিপোর্ট - সামনে চলে আসবে। বাঁচবে অমূল্য জীবন, আর কাগজের ফাইল বয়ে বেড়ানোর দিনও শেষ হবে।
+**৩. বাস্তব প্রভাব ও Ethical AI / Bias Mitigation:**
+- **Zero-Diagnosis ও Red-Flag গার্ডরেইল:** গুরুতর লক্ষণ বা ক্রিটিক্যাল ল্যাব ভ্যালু পেলেই সিস্টেম স্বয়ংক্রিয়ভাবে **জাতীয় জরুরি সেবা ৯৯৯** ও **স্বাস্থ্য বাতায়ন ১৬২৬৩** ব্যানার দেখায়।
+- **৫টি দিকে Bias কমানো:** আঞ্চলিক বাংলা/বাংলিশ ও ভয়েস সাপোর্ট, নারী ও প্রেগন্যান্সি/পেডিয়াট্রিক আলাদা রেঞ্জ, CKD ও লিভার সেফটি গার্ড, ৩জি গ্রাম-বান্ধব ও অফলাইন QR সাপোর্ট এবং কনসেন্ট ছাড়া কোনো ডেটা শেয়ার বা পাবলিক LLM ট্রেনিং না করার নীতি। সব মেডিকেল ডকুমেন্ট **AES-256-GCM** এনক্রিপ্টেড।
 
-পাশাপাশি আছে আমাদের এআই প্রেসক্রিপশন ও মেডিসিন ইন্টেলিজেন্স। এলোমেলো হাতে লেখা প্রেসক্রিপশন বোঝা আমাদের দেশে বড় ভোগান্তি। Oxpecker AI-তে প্রেসক্রিপশনের ছবি আপলোড করলেই সিস্টেম অস্পষ্ট লেখা স্পষ্টভাবে সাজিয়ে দেয়; সাথে প্রতিটি ওষুধের সঠিক মূল্য, সম্ভাব্য মোট খরচ ও অনুমোদিত জেনেরিক বিকল্প দেখায়। এমনকি কোন ওষুধ কী কাজে লাগে না জানলেও-নাম লিখে বা ছবি দিলেই তার ব্যবহার, ডোজ ও সঠিক তথ্য জানা যাবে।
+**৪. Scalability ও NRB Collaboration:**
+- **আন্তর্জাতিক স্ট্যান্ডার্ড:** **HL7 FHIR R4** ও **WHO ATC** কোডিং থাকায় রেকর্ডগুলো আন্তর্জাতিক হাসপাতালেও পোর্টেবল।
+- **NRB ও Global Builder সহযোগিতা:** প্রবাসে থাকা ১ কোটি+ NRB-রা ২৪ ঘণ্টার কনসেন্ট-গেটেড লিংকের মাধ্যমে দেশে থাকা বাবা-মায়ের স্বাস্থ্য-ট্রেন্ড দেখতে পারেন, প্রবাসী চিকিৎসকরা বাংলা ব্যাখ্যা পিয়ার-রিভিউ করতে পারেন এবং গ্লোবাল ডেভেলপাররা `CONTRIBUTING.md`-এর মাধ্যমে মডিউলার রুলস যুক্ত করতে পারেন।
+- **টেকসই মডেল:** রোগীদের জন্য মূল স্বাস্থ্যসেবা উন্মুক্ত রেখে ক্লিনিক, ডায়াগনস্টিক ল্যাব ও হাসপাতালের জন্য মাল্টি-টেন্যান্ট B2B SaaS, ডিজিটাল চ্যাম্বার ও ডায়াগনস্টিক ইন্টিগ্রেশনের মাধ্যমে টেকসই পরিচালন ব্যবস্থা গড়া হয়েছে।
 
-শুধু রোগী নয়, Oxpecker AI চিকিৎসকদের জন্যও একটি স্মার্ট ক্লিনিক্যাল সহায়ক। সংযুক্ত ডায়াগনস্টিক সেন্টারের রিপোর্ট, পূর্ববর্তী প্রেসক্রিপশন ও মেডিসিন হিস্ট্রি স্বয়ংক্রিয়ভাবে বিশ্লেষণ করে এটি চিকিৎসকের সামনে সুবিন্যস্ত ক্লিনিক্যাল সারসংক্ষেপ তুলে ধরে। এতে ফাইল ঘাঁটার চাপ ও সময় দুই-ই কমে-ফলে চিকিৎসকরা আরও নিখুঁত সিদ্ধান্ত নিতে পারেন এবং কম সময়ে বেশি রোগীকে মানসম্মত সেবা দিতে পারেন।
-
-আমরা ডাক্তার, হাসপাতাল, ক্লিনিক ও ডায়াগনস্টিক সেন্টার-পুরো স্বাস্থ্যব্যবস্থাকে একটি সেন্ট্রালাইজড ডিজিটাল সিস্টেমে যুক্ত করছি।
-
-আমরা শুধু আরেকটি হেলথ অ্যাপ বানাচ্ছি না। Oxpecker AI গড়ে তুলছে বাংলাদেশের পূর্ণাঙ্গ ডিজিটাল স্বাস্থ্য অবকাঠামো-যাতে প্রতিটি মানুষের জন্য স্বাস্থ্যসেবা হয় সহজলভ্য, সাশ্রয়ী, নিরাপদ ও প্রযুক্তিনির্ভর।
+**৫. ৬০-সেকেন্ড লাইভ ডেমো (`/demo`):**
+এখনই `https://oxpecker.equisaas-bd.com/demo`-তে গেলে লগইন ছাড়াই **১-ক্লিকে** Seeded Health ID `HP-2026-8841`-এর ল্যাব বিশ্লেষণ, HbA1c ট্রেন্ড চার্ট, ডাক্তার ভেরিফিকেশন এবং `/emergency-reader`-এ অফলাইন QR ডিকোড দেখতে পাবেন।
 
 ধন্যবাদ।
 
-
-=======================================
-
+===============================================================================
 
 Assalamu Alaikum.
 
-Imagine a family in a remote area of Bangladesh. Suddenly, someone falls seriously ill. They do not know which specialist to see, which hospital is good, where the doctor sits, or if the cost fits their budget. On top of that, they have to run from hospital to hospital carrying heavy bundles of old prescriptions and test reports.
+Imagine a realistic scene in Bangladesh. Someone in a rural family falls suddenly ill. They do not know which specialist to consult, which hospital is right, or what medicines actually cost. Meanwhile, a blurry handwritten prescription and technical English lab report sit on the table—and an NRB child working abroad cannot quickly tell what their aging parent's report actually means.
 
-To change this, we built Oxpecker AI- a smart, centralized digital healthcare system for Bangladesh, like those in developed countries.
+To solve this, we built **Oxpecker AI**—a unified, bilingual (Bangla, Banglish, and English) digital healthcare and clinical intelligence platform designed for Bangladesh and emerging markets.
 
-Anyone can simply type or speak their problem in Bangla. Right away, Oxpecker AI shows the right specialist, good hospitals, distance, fees, and estimated cost - and lets them directly book doctor appointments and hospital beds.
+**1. Core Innovation (Beyond Generic AI Wrappers):**
+- **Deterministic-First Lab Report Analyzer:** Instead of letting an LLM guess clinical flags, verified TypeScript code computes reference-range comparisons, unit conversions, and CKD-EPI eGFR to assign exact Normal/Low/High flags—and then generates transparent Bengali explanations (`"কেন এই ফলাফল"`).
+- **5-Layer Clinical Safety & Prescription Intelligence:** Scans prescriptions against **21,714+ verified DGDA medicines** for exact paisa-level pricing and bioequivalent generic savings, while checking duplicate therapy, Drug-Drug Interactions, allergy cross-reactivity, and pregnancy, pediatric, renal, and hepatic contraindications.
+- **Air-Gapped `YUNET1:` Offline Emergency HealthPass QR:** Even with zero internet in rural ERs or road accidents, paramedics verify a patient's blood group, allergies, and contacts locally in **under 50 milliseconds** via FIPS 180-4 SHA-256 + HMAC-SHA256—complemented by biometric face matching.
 
-But our biggest goal is a unified digital medical ID and health record system for everyone.
+**2. Technical Execution & AI Explainability:**
+Oxpecker AI runs live in production on **Microsoft Azure** (`oxpecker-web` Next.js 15 standalone + `oxpecker-api` FastAPI + multi-tenant PostgreSQL/Prisma) enforced by server-side Edge RBAC and automated CI test gates. AI inference runs across a **6-tier resilient failover pipeline**—Nebius NVIDIA Nemotron-70B, Azure OpenAI, OpenAI, Groq, Google Gemini, and our deterministic RAG engine trained over **150 Bangladesh diseases and 9,600 verified cases**. Every output explains its evidence and supports clinician validation (`"ডাক্তার যাচাই করেছেন"`).
 
-Now imagine another moment. Someone is severely injured in a road accident and becomes unconscious. Nobody knows their identity, blood group, diabetes, or drug allergies. With government integration, authorized doctors can simply use their fingerprint or photo on Oxpecker AI - and in seconds, their full medical history appears: allergies, past illnesses, regular medicines, prescriptions, and diagnostic reports. This saves lives and ends the burden of carrying paper files forever.
+**3. Real-World Impact & Ethical AI Compliance:**
+- **Clinical Guardrails:** Critical lab values or danger signs trigger an immediate **National Emergency 999 / 16263** override banner, while post-generation sanitizers block definitive diagnostic claims and unverified percentages.
+- **5-Vector Bias Mitigation & Privacy:** Native Bangla/Banglish NLP plus voice input for low-literacy users, sex/maternal/pediatric safeguards, renal/hepatic dosing protection, 3G/offline rural resilience, **AES-256-GCM** encrypted document vault, Zero-PHI LLM training, and consent-gated 24-hour share links.
 
-We also built AI prescription and medicine intelligence. Reading messy handwritten prescriptions is a huge daily struggle in our country. Upload a photo to Oxpecker AI, and it turns unclear handwriting into a clean, readable format - showing accurate prices, estimated total cost, and approved generic options. Even if you do not know what a medicine does, just type its name or upload a photo to see its uses, dosage, and full details.
+**4. Scalability & NRB Collaboration:**
+- **Global Interoperability:** Exports patient medication histories in **HL7 FHIR R4 Bundles** with **WHO ATC** coding and exposes OpenAPI 3.1 endpoints across multi-tenant hospital organizations.
+- **3-Pillar NRB Collaboration:** Over 10 million NRBs can remotely monitor consent-gated health trends for aging parents in Bangladesh; diaspora physicians in the NHS/US can peer-review clinical rules and Bangla explanations; and global open-source builders can extend regional drug catalogs and safety modules via `CONTRIBUTING.md`.
+- **Sustainable Ecosystem:** Accessible free primary tools for citizens supported by our existing multi-tenant B2B SaaS workflow for clinics, labs, and hospitals.
 
-Oxpecker AI is not just for patients - it is also a smart clinical assistant for doctors. It automatically reviews connected diagnostic reports, past prescriptions, and medicine history to show a clear clinical summary. This reduces paperwork and saves time, helping doctors make better decisions and treat more patients with quality care.
-
-We are connecting doctors, hospitals, clinics, and diagnostic centers into one centralized digital system.
-
-We are not just building another health app. Oxpecker AI is building Bangladesh's complete digital health infrastructure - making healthcare accessible, affordable, safe, and technology-driven for everyone.
+**5. 60-Second Live Verification:**
+Visit **`https://oxpecker.equisaas-bd.com/demo`** with zero login to run our 1-click analysis for Health ID `HP-2026-8841`, inspect `"কেন এই ফলাফল"`, toggle `"ডাক্তার যাচাই করেছেন"`, and test `/emergency-reader` offline QR verification.
 
 Thank you.

@@ -16,11 +16,12 @@ Welcome to the central technical, product, security, and operational documentati
 | **06** | [Database Schema & Data Dictionary](./06_Database_Schema_and_Data_Dictionary.md) | Backend, DBA, Data Engineers | Full Mermaid `erDiagram` from `Frontend/prisma/schema.prisma`, 18-table data dictionary, multi-tenant indexes, retention |
 | **07** | [API Contract Specification](./07_API_Contract_Specification.md) | Frontend, Backend, Integrators | Complete Next.js `/api/*` (35 routes) & FastAPI `/api/v1/*` contract, auth/role guards, rate limits, HL7 FHIR R4 bundle schema |
 | **08** | [Security, Compliance & DGHS FHIR](./08_Security_Compliance_and_DGHS_FHIR.md) | Security Auditors, DGHS/WHO, CTO | Threat model, Zero-IDOR, Edge RBAC, AES-256-GCM vault, `YUNET1:` HMAC-SHA256 QR, CSP headers, HIPAA/DGHS SHR alignment |
-| **09** | [AI Clinical Safety & Guardrails](./09_AI_Clinical_Safety_and_Guardrails.md) | Clinical Advisory, AI Engineers, Regulators | CDS DDI engine, allergy cross-reactivity, pregnancy/pediatric/renal/hepatic contraindications, `999`/`16263` escalation |
-| **10** | [QA Test Strategy & Verification](./10_QA_Test_Strategy_and_Verification.md) | QA Engineers, CI/CD, Release Managers | Test pyramid (89 Frontend tests + 13 Backend pytest tests), exact verification commands, CI quality gates, UAT matrix |
+| **09** | [AI Clinical Safety, Explainability & Ethical AI](./09_AI_Clinical_Safety_and_Guardrails.md) | Clinical Advisory, AI Engineers, Regulators | CDS DDI engine, `999`/`16263` escalation, Input->Processing->Output model selection, AI explainability, 5-vector bias mitigation, ethical AI & impact KPIs |
+| **10** | [QA Test Strategy & Verification](./10_QA_Test_Strategy_and_Verification.md) | QA Engineers, CI/CD, Release Managers | Test pyramid (`Frontend` TypeScript suites + `Backend` pytest suites), exact verification commands, CI quality gates, UAT matrix |
 | **11** | [Deployment, DevOps & Runbook](./11_Deployment_DevOps_and_Runbook.md) | SRE, DevOps, On-Call Engineers | Local/Docker/Cloud setup, `prisma generate`/migrate workflow, health probes, DB-offline fallback & incident response runbooks |
 | **12** | [SaaS Operations, SLA & B2B Onboarding](./12_SaaS_Operations_SLA_and_B2B_Onboarding.md) | Customer Success, Hospital Ops, B2B Sales | Hospital/clinic onboarding SOP, BMDC verification workflow, support tiers, target SLAs, tenant offboarding & FHIR export |
 | **13** | [Architecture Decision Records (ADR)](./13_ADR_Architecture_Decision_Records.md) | Architects, New Engineers | ADR-001 through ADR-004 documenting key security, cryptography, hybrid runtime, and multi-tenancy decisions |
+| **15** | [Scalability & NRB / Global Builder Collaboration](./15_Scalability_and_NRB_Collaboration.md) | Cloud Architects, NRB Partners, Open-Source Contributors | Microsoft Azure scaling topology, Redis/read-replica roadmap, HL7 FHIR R4 / WHO ATC standards, 3-pillar NRB collaboration framework |
 
 ---
 

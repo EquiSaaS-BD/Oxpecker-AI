@@ -1,39 +1,77 @@
-# 🏥 Oxpecker AI (Oxpecker AI)
-> A centralized, intelligent healthcare platform connecting patients, doctors, and hospitals.
+# 🏥 Oxpecker AI — National Digital Healthcare & Clinical Intelligence Platform
 
-Oxpecker AI is built to solve fragmented medical records, inefficient serial management, and lack of critical data availability during hospital emergencies. By providing a **Universal Health ID**, patients can carry their entire medical history digitally, while hospitals can access life-saving data instantly during critical admissions.
+> A centralized, bilingual (**Bengali + Banglish + English**) digital healthcare infrastructure connecting **Patients**, **Doctors**, **Diagnostic Labs**, **Hospitals**, **Clinical Assistants**, and **Emergency Responders** across Bangladesh and global diaspora communities.
+
+Oxpecker AI solves fragmented medical records, illegible handwritten prescriptions, unchecked drug-drug interactions, opaque medicine pricing, and zero-connectivity emergency blind spots. By combining a **deterministic-first clinical safety engine**, **air-gapped cryptographic HealthPass QR (`YUNET1:`)**, **HL7 FHIR R4 interoperability**, and a **6-tier AI inference failover pipeline** on **Microsoft Azure**, Oxpecker AI delivers reliable clinical guidance rather than unguarded LLM guesswork.
 
 ---
 
+## ⚡ CloudCamp Judge Quick-Start (Zero Setup Required)
 
-## ⚡ High-Performance AI Inference: Nebius Token Factory & NVIDIA Nemotron
+| Access Channel | URL / Command | What Judges Can Verify Immediately |
+| :--- | :--- | :--- |
+| **Live Production Portal** | https://oxpecker.equisaas-bd.com/ | Full multi-role portal hosted on Microsoft Azure (`oxpecker-web` + `oxpecker-api`) |
+| **60-Second Zero-Login Demo** | https://oxpecker.equisaas-bd.com/demo | Seeded Health ID **`HP-2026-8841`**, 1-click deterministic Lab Report Analyzer, `"কেন এই ফলাফল"` reasoning, `"ডাক্তার যাচাই করেছেন"` HITL badge, longitudinal HbA1c chart, and specialist routing |
+| **Air-Gapped Emergency QR Reader** | https://oxpecker.equisaas-bd.com/emergency-reader | Zero-internet client-side FIPS 180-4 SHA-256 + HMAC-SHA256 verification (`< 50 ms`) with tamper rejection |
+| **Enterprise Docs & Governance** | [docs/README.md](./docs/README.md) | 14 engineering, clinical safety, ethical AI, FHIR compliance, and NRB scalability documents (`01`–`15`) |
+| **Global & NRB Contributor Guide** | [CONTRIBUTING.md](./CONTRIBUTING.md) | Onboarding guide for NRB clinicians, AI safety researchers, and global open-source builders |
 
-Oxpecker AI utilizes **Nebius Token Factory** high-performance inference cloud paired with **NVIDIA's Llama-3.1-Nemotron-70B-Instruct** model to achieve ultra-fast, hallucination-resistant clinical reasoning and emergency triage:
-- **Inference Cloud:** Nebius Token Factory (`https://api.tokenfactory.nebius.com/v1`)
-- **Foundational Model:** `nvidia/Llama-3.1-Nemotron-70B-Instruct-HF`
-- **Clinical Alignment:** Grounded with Contextual RAG on 9,600+ validated cases and Directorate General of Health Services (DGHS) Bangladesh clinical guidelines.
-- **Latency & Streaming:** Sub-second serverless token generation delivered through Next.js edge stream adapters.
+### Judge Login Credentials (`https://oxpecker.equisaas-bd.com/login`)
+All 5 role portals can be tested directly using the seeded accounts below (universal judge password: **`Oxpecker@2026`** or each role's dedicated password):
 
-## 🏗️ System Architecture
+| Role | Email | Role Password | Universal Password | Portal Destination |
+| :--- | :--- | :--- | :--- | :--- |
+| **Patient** | `patient@oxpecker.ai` | `patient123` | `Oxpecker@2026` | `/dashboard`, `/health-card`, `/reports`, `/chat` |
+| **Doctor** | `doctor@oxpecker.ai` | `doctor123` | `Oxpecker@2026` | `/doctor/dashboard`, Smart Rx Pad |
+| **Hospital** | `hospital@oxpecker.ai` | `hospital123` | `Oxpecker@2026` | `/hospital/dashboard` (HMS, Beds, LIS Diagnostics) |
+| **Assistant** | `assistant@oxpecker.ai` | `assistant123` | `Oxpecker@2026` | `/assistant` (Front-desk queue & TV monitor) |
+| **Admin** | `admin@oxpecker.ai` | `admin123` | `Oxpecker@2026` | `/admin/dashboard` (Telemetry & approvals) |
+
+---
+
+## 🏗️ Production System Architecture (Microsoft Azure)
+
+Oxpecker AI runs as a dual-service full-stack architecture on **Microsoft Azure Web Apps** (`oxpecker-web` + `oxpecker-api`), guarded by Edge RBAC and deterministic clinical pipelines:
 
 ```mermaid
-graph TD
-    A[Client Web App] -->|Next.js App Router| B(Vercel Edge Network)
-    B --> C{Next.js API Routes}
-    
-    C -->|Prisma ORM| D[(Supabase PostgreSQL)]
-    C -->|Fetch| E[Gemini AI API]
-    C -->|File API| F[Supabase Storage]
-    
-    subgraph Data Layer
-        D
-        F
-    end
-    
-    subgraph Services
-        E
-    end
+flowchart TD
+    Client["Client Web App & Mobile Browser (Bn / En / Voice)"] --> AzureWeb["Microsoft Azure Web App: oxpecker-web<br/>(Next.js 15 Standalone + Edge Middleware RBAC)"]
+
+    AzureWeb -->|Session Verify: HMAC-SHA256 Cookie| Routes["Next.js App Router & /api/* Route Handlers"]
+    Routes -->|Prisma ORM (organizationId Multi-Tenant)| PG[("PostgreSQL (Supabase Managed)")]
+    Routes -->|AES-256-GCM Encrypted PHI| Vault["Medical Document Vault + Supabase Storage"]
+    Routes -->|Zero-Internet Signature Verify| QR["YUNET1: Offline Emergency QR (FIPS 180-4 SHA-256)"]
+    Routes -->|Standards Export| FHIR["HL7 FHIR R4 + WHO ATC Bundle Engine"]
+
+    Routes -->|Deterministic Pre/Post Safety| Safety["Deterministic Core:<br/>lab-report-engine.ts | clinical-safety.ts | ai-safety-guard.ts"]
+    Routes -->|Clinical ML & Biometrics /api/v1/*| AzureAPI["Microsoft Azure Web App: oxpecker-api<br/>(Python FastAPI + ClinicalAIEngine 150 Diseases / 9,600 Cases)"]
+    AzureAPI -->|Optional Edge Neural| GGUF["Local 4-bit GGUF Model / MCP Suite"]
+    AzureAPI -->|ER Face Match| Bio["Biometric Cosine Similarity Engine"]
+
+    Routes -->|6-Tier AI Inference Failover| AI["Tier 1: Nebius (Llama-3.1-Nemotron-70B)<br/>Tier 2: Azure OpenAI (gpt-5-mini)<br/>Tier 3: OpenAI (gpt-4o-mini)<br/>Tier 4: Groq (llama-3.3-70b-versatile)<br/>Tier 5: Google Gemini (gemini-2.0-flash)<br/>Tier 6: Deterministic Medical RAG Fallback"]
 ```
+
+---
+
+## 🧠 Input → Processing → Output & Deterministic-First Clinical Safety
+
+Unlike generic LLM wrappers that ask a language model to guess lab flags or drug interactions, Oxpecker AI separates **deterministic clinical computation** from **probabilistic language synthesis**:
+
+1. **Input Layer (`Frontend/src/lib/medical-document-server.ts`, `/api/ai/chat`, `/api/reports/analyze`):**
+   - Accepts multilingual symptom text (Bangla, Banglish, English), voice transcripts (`AssemblyAI`), lab report uploads (`JPG`/`PNG`/`WEBP`/`PDF`, 15 MB cap with magic-byte verification), and prescription images.
+2. **Deterministic Safety & Extraction Core (`Frontend/src/lib/`):**
+   - **Lab Reference Engine (`lab-report-engine.ts`):** Normalizes Bengali digits (`১, ২, ৩`) and dual units (`mg/dL` & `mmol/L`), computes CKD-EPI eGFR, prioritizes lab-printed ranges, and assigns `স্বাভাবিক` / `কম` / `বেশি` flags in pure TypeScript.
+   - **5-Layer Clinical Safety (`clinical-safety.ts`):** Checks duplicate generics, pairwise Drug-Drug Interactions (`CLINICAL_DDI_RULES`), allergy cross-reactivity, and population/organ contraindications (`isPregnant`/`isLactating`, pediatric `<16 yrs`, renal `eGFR < 45`, hepatic impairment).
+   - **Verified Drug Catalog (`prescription-intelligence.ts`):** Matches 21,714+ DGDA medicines and returns `NOT_FOUND` or `PRICE_UNAVAILABLE` rather than fabricating brands or prices.
+   - **Emergency Red-Flag Override (`ai-safety-guard.ts`):** Critical vitals/values (e.g., `Hb < 7.0`, `Glucose < 54 or > 400 mg/dL`, chest pain, stroke signs) trigger an immediate **National Emergency `999`** / **Shastho Batayon `16263`** banner before AI prose.
+3. **Explainable Output & Human-in-the-Loop Review:**
+   - Every lab parameter exposes **"কেন এই ফলাফল"** (numeric value vs. exact reference interval), mandatory non-diagnostic Bengali disclaimers (`validateAndSanitizeAiOutput`), and clinician verification (**"ডাক্তার যাচাই করেছেন"** badge with preserved AI edit history).
+
+For deep dives into model selection rationale, AI explainability, 5-vector bias mitigation, ethical governance, and NRB scalability, see:
+- [09. AI Clinical Safety, Explainability, Bias Mitigation & Ethical AI](./docs/09_AI_Clinical_Safety_and_Guardrails.md)
+- [15. Scalability Architecture & NRB / Global Builder Collaboration](./docs/15_Scalability_and_NRB_Collaboration.md)
+
+---
 
 ## 🔄 User Registration & RBAC Flow
 
@@ -41,88 +79,94 @@ graph TD
 sequenceDiagram
     actor U as User
     participant F as Frontend
-    participant A as Auth Guard
-    participant DB as Supabase DB
+    participant A as Edge Auth Guard (middleware.ts)
+    participant DB as PostgreSQL (Prisma + Supabase)
     participant SA as Super Admin
 
     U->>F: Submits Registration Form
-    F->>DB: Creates Profile Record
-    
+    F->>DB: Creates Profile + HMAC-SHA256 HttpOnly Cookie
+
     alt is Patient
         DB-->>F: status: 'active'
-        F->>A: Redirect to /chat
+        F->>A: Redirect to /chat or /dashboard
         A-->>U: Grants Access
     else is Doctor/Hospital/Assistant
         DB-->>F: status: 'pending'
-        F->>A: Redirect to Dashboard
+        F->>A: Redirect to Role Dashboard
         A-->>U: Shows 'Pending Approval Modal'
-        
-        SA->>DB: Reviews & Updates status to 'active'
+
+        SA->>DB: Reviews BMDC / Facility & Updates status to 'active'
         U->>F: Refreshes Page
-        A-->>U: Grants Access to Dashboard
+        A-->>U: Grants Full Portal Access
     end
 ```
 
-## 🚨 Emergency Lookup Flow (Hospital Only)
+## 🚨 Emergency Lookup Flow (Hospital & ER Responders)
 
 ```mermaid
 sequenceDiagram
-    actor H as Hospital Admin
-    participant M as Emergency Modal
-    participant API as Next.js API
-    participant DB as Supabase DB
+    actor H as Hospital Admin / ER Clinician
+    participant M as Emergency Reader / Modal
+    participant API as POST or GET /api/emergency/patient
+    participant DB as PostgreSQL + AuditLog
 
-    H->>M: Clicks "Emergency Lookup"
-    M->>H: Prompts for Patient NID/Health ID
-    H->>M: Enters ID (e.g. 1234567890)
-    M->>API: POST /api/emergency/patient
-    
-    API->>API: Validates Requestor Role (Must be Hospital)
-    
-    alt Unauthorized
+    H->>M: Scans YUNET1: QR or Enters Health ID / NID
+    Note over M: If offline, decodes YUNET1: QR locally in <50ms via HMAC-SHA256
+    M->>API: Requests online clinical profile (sanitized allowlist query)
+    API->>API: Validates Requestor Role (Blocks unauthorized Patient tokens)
+
+    alt Unauthorized Role
         API-->>M: 403 Forbidden
         M-->>H: Access Denied Error
-    else Authorized
-        API->>DB: Fetch Patient Vitals, Blood Group, Allergies
-        DB-->>API: Returns Critical Data
-        API-->>M: 200 OK + Patient Data
-        M-->>H: Displays Emergency Profile
+    else Authorized Hospital / Doctor / Break-Glass Emergency Card
+        API->>DB: Fetch Vitals, Blood Group, Allergies + Write AuditLog
+        DB-->>API: Returns Critical Emergency Profile
+        API-->>M: 200 OK + Emergency Profile
+        M-->>H: Displays Allergies, Medications & Contacts
     end
 ```
 
-## 🗄️ Entity Relationship Diagram (Core)
+## 🗄️ Entity Relationship Diagram (Core Multi-Tenant Schema)
 
 ```mermaid
 erDiagram
+    ORGANIZATION ||--o{ PROFILE : scopes
     PROFILE ||--o{ PRESCRIPTION : writes
     PROFILE ||--o{ APPOINTMENT : manages
     PROFILE ||--o{ HOSPITAL_BED : owns
-    
+
     PATIENT ||--o{ PRESCRIPTION : receives
     PATIENT ||--o{ APPOINTMENT : books
     PATIENT ||--o| HOSPITAL_BED : occupies
-    
+
+    ORGANIZATION {
+        string id PK
+        string slug
+        string type "hospital | clinic | chamber"
+    }
+
     PROFILE {
         uuid id PK
-        string role "patient | doctor | hospital | admin"
+        string role "patient | doctor | hospital | assistant | admin"
+        string organizationId FK
         string status "active | pending"
         string email
     }
-    
+
     PATIENT {
         uuid id PK
-        string mrn "Health ID"
+        string mrn "Health ID (e.g. HP-2026-8841)"
         string blood_group
         jsonb allergies
     }
-    
+
     PRESCRIPTION {
         uuid id PK
         uuid patient_id FK
         uuid doctor_id FK
         jsonb medicines
     }
-    
+
     HOSPITAL_BED {
         uuid id PK
         uuid hospital_id FK
@@ -131,56 +175,43 @@ erDiagram
     }
 ```
 
-## 🧑‍🤝‍🧑 Use Case Flow
-
-```mermaid
-graph LR
-    P((Patient))
-    D((Doctor))
-    H((Hospital))
-    SA((Super Admin))
-
-    P --> B(Book Appointment)
-    P --> V(View Medical History)
-    P --> C(Chat with AI Assistant)
-
-    D --> Q(View Patient Queue)
-    D --> W(Write Digital Prescription)
-    D --> VH(View Patient History)
-
-    H --> M(Manage Live Beds)
-    H --> E(Emergency NID Lookup)
-
-    SA --> A(Approve Doctor/Hospital Accounts)
-    SA --> VS(View System Analytics)
-```
-
 ---
 
 ## 🔬 Lab Report Analyzer (Bengali-First) & Multi-Tenant B2B Healthcare SaaS
 
-Oxpecker AI combines a deterministic Bengali diagnostic report explainer ("রিপোর্ট বুঝিয়ে দেওয়া + সঠিক ডাক্তারের কাছে পৌঁছে দেওয়া") with a multi-tenant B2B SaaS platform for clinics, diagnostic labs, and hospitals:
-
 - **Deterministic Reference-Range Engine:** Code assigns flags (`স্বাভাবিক` / `কম` / `বেশি`) across CBC, HbA1c, FBS/RBS (`mg/dL` & `mmol/L`), Lipid Profile, Creatinine + CKD-EPI eGFR, LFT, TSH, Vitamin D, and Urine R/E—never delegated to LLMs. Lab-printed reference ranges take precedence when available.
 - **Hard AI Safety Guardrails:** Critical values/symptoms trigger an emergency `999` override banner first; definitive diagnosis phrases or unmeasured accuracy percentages are rejected/sanitized and logged.
 - **Longitudinal Trends & Doctor Review Loop:** Compare repeated tests (e.g., `HbA1c` across dates), generate 24-hour expiring share links, and let registered doctors verify summaries with `"ডাক্তার যাচাই করেছেন"` badges while keeping full edit history.
-- **Multi-Tenant B2B SaaS & Directory Routing:** Workspace quotas (`free`, `clinic_starter`, `clinic_pro`, `lab_enterprise`), bKash/Nagad/SSLCommerz sandbox checkout, consent-gated specialist leads (`/doctors?specialty=...`), clinic-branded PDFs, OpenAPI 3.1 (`/api/saas/workspace?openapi=1`), and webhooks.
+- **Multi-Tenant B2B SaaS & Directory Routing:** Workspace quotas (`free`, `clinic_starter`, `clinic_pro`, `lab_enterprise`), consent-gated specialist leads (`/doctors?specialty=...`), clinic-branded PDFs, OpenAPI 3.1 (`/api/saas/workspace?openapi=1`), and webhooks.
 
-### 🧪 Run Tests Locally
-```bash
+---
+
+## 🧪 Run Automated Tests & Verification Gates
+
+### Frontend (`Frontend/`)
+```powershell
 cd Frontend
 npx prisma generate
+npx tsc --noEmit
 npm test
 npm run lint
 npm run build
 ```
 
+### Backend (`Backend/`)
+```powershell
+cd Backend
+python -m pytest -v
+```
+
+*(Both test suites run automatically as mandatory CI gates in [`.github/workflows/azure-deploy.yml`](./.github/workflows/azure-deploy.yml) before deploying to Microsoft Azure.)*
+
 ### ⚡ 60-Second Judge Demo Route
-Open **`/demo`** (publicly accessible without login gates) or navigate from `/reports`:
+Open **`https://oxpecker.equisaas-bd.com/demo`** (publicly accessible without login gates) or navigate from `/reports`:
 1. Inspect the seeded Health ID **`HP-2026-8841`** and click **"১-ক্লিক ডেমো ল্যাব রিপোর্ট বিশ্লেষণ"**.
 2. Review deterministic green/amber/red flags, **"কেন এই ফলাফল"**, Bengali explanations, and multi-visit HbA1c trend charts.
 3. Toggle **"ডাক্তার যাচাই করুন"** to stamp `"ডাক্তার যাচাই করেছেন"` with preserved AI edit history.
 4. Click **"কোন ডাক্তার দেখাবেন"** to open filtered Bangladesh specialists (`/doctors?specialty=Endocrinology`) and submit a consent-gated consultation request.
 
 ---
-*Built securely for the citizens of Bangladesh.*
+*Built securely for citizens in Bangladesh and NRB families worldwide.*

@@ -273,7 +273,8 @@ async function runPhase1And2Tests() {
       );
       assert.equal(rxRes.imageCategory, "prescription");
       assert.ok(rxRes.rawText.includes("json:prescription_analysis"));
-      assert.equal(rxRes.provider, "Oxpecker-Clinical-OCR-Synthesizer");
+      assert.equal(rxRes.isMedical, true);
+      assert.equal(rxRes.provider, "Oxpecker-Text-Transcription");
 
       const labRes = await callMultimodalVision(
         dummyImg,
@@ -281,9 +282,9 @@ async function runPhase1And2Tests() {
         "json:report_analysis",
         ""
       );
-      assert.equal(labRes.imageCategory, "lab_report");
-      assert.ok(labRes.rawText.includes("json:report_analysis"));
-      assert.equal(labRes.provider, "Oxpecker-Lab-Report-Synthesizer");
+      assert.equal(labRes.imageCategory, "non_medical");
+      assert.equal(labRes.isMedical, false);
+      assert.equal(labRes.provider, "Oxpecker-Offline-Safe-Fallback");
     } finally {
       for (const k of keys) {
         if (saved[k] !== undefined) process.env[k] = saved[k];
@@ -341,36 +342,59 @@ async function runPhase1And2Tests() {
   });
 
   await test("Medical Document Upload: supports multipart (with or without explicit consent) and JSON imageBase64, rejecting consent=false", async () => {
-    const pngBase64 =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-    const pngBytes = Buffer.from(pngBase64, "base64");
+    const keys = [
+      "AZURE_OPENAI_API_KEY",
+      "AZURE_OPENAI_KEY",
+      "AZURE_API_KEY",
+      "GEMINI_API_KEY",
+      "GOOGLE_API_KEY",
+      "OPENAI_API_KEY",
+      "GROQ_API_KEY",
+      "AZURE_VISION_KEY",
+    ];
+    const saved: Record<string, string | undefined> = {};
+    for (const k of keys) {
+      saved[k] = process.env[k];
+      delete process.env[k];
+    }
 
-    const formData = new FormData();
-    formData.append("file", new File([pngBytes], "rx.png", { type: "image/png" }));
-    const mpReq = new NextRequest("http://localhost:3000/api/ai/analyze-prescription", {
-      method: "POST",
-      body: formData,
-    });
-    const mpRes = await analyzeAndStoreMedicalImage(mpReq, "prescription", "json:prescription_analysis");
-    assert.equal(mpRes.status, 200);
+    try {
+      const pngBase64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+      const pngBytes = Buffer.from(pngBase64, "base64");
 
-    const jsonReq = new NextRequest("http://localhost:3000/api/ai/analyze-report", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ imageBase64: `data:image/png;base64,${pngBase64}` }),
-    });
-    const jsonRes = await analyzeAndStoreMedicalImage(jsonReq, "report", "json:report_analysis");
-    assert.equal(jsonRes.status, 200);
+      const formData = new FormData();
+      formData.append("file", new File([pngBytes], "rx.png", { type: "image/png" }));
+      formData.append("prompt", "Tab Napa Extra 500mg 1+0+1 3 days");
+      const mpReq = new NextRequest("http://localhost:3000/api/ai/analyze-prescription", {
+        method: "POST",
+        body: formData,
+      });
+      const mpRes = await analyzeAndStoreMedicalImage(mpReq, "prescription", "json:prescription_analysis");
+      assert.equal(mpRes.status, 200);
 
-    const rejectedForm = new FormData();
-    rejectedForm.append("consent", "false");
-    rejectedForm.append("file", new File([pngBytes], "rx.png", { type: "image/png" }));
-    const rejReq = new NextRequest("http://localhost:3000/api/ai/analyze-prescription", {
-      method: "POST",
-      body: rejectedForm,
-    });
-    const rejRes = await analyzeAndStoreMedicalImage(rejReq, "prescription", "json:prescription_analysis");
-    assert.equal(rejRes.status, 400);
+      const jsonReq = new NextRequest("http://localhost:3000/api/ai/analyze-report", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ imageBase64: `data:image/png;base64,${pngBase64}` }),
+      });
+      const jsonRes = await analyzeAndStoreMedicalImage(jsonReq, "report", "json:report_analysis");
+      assert.equal(jsonRes.status, 422);
+
+      const rejectedForm = new FormData();
+      rejectedForm.append("consent", "false");
+      rejectedForm.append("file", new File([pngBytes], "rx.png", { type: "image/png" }));
+      const rejReq = new NextRequest("http://localhost:3000/api/ai/analyze-prescription", {
+        method: "POST",
+        body: rejectedForm,
+      });
+      const rejRes = await analyzeAndStoreMedicalImage(rejReq, "prescription", "json:prescription_analysis");
+      assert.equal(rejRes.status, 400);
+    } finally {
+      for (const k of keys) {
+        if (saved[k] !== undefined) process.env[k] = saved[k];
+      }
+    }
   });
 
   console.log(`\nTotal: ${passed} passed, ${failed} failed`);
