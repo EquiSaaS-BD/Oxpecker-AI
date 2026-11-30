@@ -19,7 +19,7 @@
 **৪. Scalability ও NRB Collaboration:**
 - **আন্তর্জাতিক স্ট্যান্ডার্ড:** **HL7 FHIR R4** ও **WHO ATC** কোডিং থাকায় রেকর্ডগুলো আন্তর্জাতিক হাসপাতালেও পোর্টেবল।
 - **NRB ও Global Builder সহযোগিতা:** প্রবাসে থাকা ১ কোটি+ NRB-রা ২৪ ঘণ্টার কনসেন্ট-গেটেড লিংকের মাধ্যমে দেশে থাকা বাবা-মায়ের স্বাস্থ্য-ট্রেন্ড দেখতে পারেন, প্রবাসী চিকিৎসকরা বাংলা ব্যাখ্যা পিয়ার-রিভিউ করতে পারেন এবং গ্লোবাল ডেভেলপাররা `CONTRIBUTING.md`-এর মাধ্যমে মডিউলার রুলস যুক্ত করতে পারেন।
-- **টেকসই মডেল:** রোগীদের জন্য মূল স্বাস্থ্যসেবা উন্মুক্ত রেখে ক্লিনিক, ডায়াগনস্টিক ল্যাব ও হাসপাতালের জন্য মাল্টি-টেন্যান্ট B2B SaaS, ডিজিটাল চ্যাম্বার ও ডায়াগনস্টিক ইন্টিগ্রেশনের মাধ্যমে টেকসই পরিচালন ব্যবস্থা গড়া হয়েছে।
+- **টেকসই ও Worldwide বিজনেস মডেল (`/business-model`):** রোগীদের জন্য সব সেবা সবসময় `৳০` (সম্পূর্ণ ফ্রি)। আয় আসে পার্টনারদের (হাসপাতাল, ল্যাব, ডাক্তার) দিক থেকে ৩টি পথে: **(১) প্রধান আয় — রেফার্ড পেমেন্টে ১০% কমিশন** (বিনিময়ে পার্টনার পায় রোগী + ম্যানেজমেন্ট সফটওয়্যার + AI + হোয়াইট-লেবেল লাইসেন্স), **(২) অপশনাল ভেরিফাইড ব্লু ব্যাজ সাবস্ক্রিপশন** (BMDC যাচাই বাধ্যতামূলক, প্রস্তাবিত `৳৪৯৯–৯৯৯/মাস`), এবং **(৩) অপশনাল ভিজিট ও ক্লিক ভিত্তিক স্পনসরড অ্যাডস (CPC/CPV)**। বর্তমান আয় `৳০` এবং ৯০-দিনের ফ্রি পাইলট (`২০ ক্লিনিক, ১০০ প্রফেশনাল`) আমাদের বাস্তবায়ন পরিকল্পনা। পুরো কাঠামোটি দেশ-নিরপেক্ষ হওয়ায় যেকোনো দেশে স্কেল করা সম্ভব।
 
 **৫. ৬০-সেকেন্ড লাইভ ডেমো (`/demo`):**
 এখনই `https://oxpecker.equisaas-bd.com/demo`-তে গেলে লগইন ছাড়াই **১-ক্লিকে** Seeded Health ID `HP-2026-8841`-এর ল্যাব বিশ্লেষণ, HbA1c ট্রেন্ড চার্ট, ডাক্তার ভেরিফিকেশন এবং `/emergency-reader`-এ অফলাইন QR ডিকোড দেখতে পাবেন।
@@ -49,7 +49,7 @@ Oxpecker AI runs live in production on **Microsoft Azure** (`oxpecker-web` Next.
 **4. Scalability & NRB Collaboration:**
 - **Global Interoperability:** Exports patient medication histories in **HL7 FHIR R4 Bundles** with **WHO ATC** coding and exposes OpenAPI 3.1 endpoints across multi-tenant hospital organizations.
 - **3-Pillar NRB Collaboration:** Over 10 million NRBs can remotely monitor consent-gated health trends for aging parents in Bangladesh; diaspora physicians in the NHS/US can peer-review clinical rules and Bangla explanations; and global open-source builders can extend regional drug catalogs and safety modules via `CONTRIBUTING.md`.
-- **Sustainable Ecosystem:** Accessible free primary tools for citizens supported by our existing multi-tenant B2B SaaS workflow for clinics, labs, and hospitals.
+- **Sustainable & Worldwide Business Model (`/business-model`):** Always **`৳0` free for patients**—zero extra patient charges. Revenue comes strictly from verified partners across three streams: **(1) Primary 10% referral commission** (giving partners patient flow + management software + AI + white-label license), **(2) Optional BMDC-verified Blue Badge subscription** (proposed `৳499–999/mo` for doctors; never sold unverified), and **(3) Optional visit & click-based Sponsored Ads (CPC/CPV)** restricted to verified partners. Current revenue is `৳0` and our 90-day free pilot (`20 clinics, 100 professionals`) is our rollout plan—built on a country-agnostic worldwide architecture.
 
 **5. 60-Second Live Verification:**
 Visit **`https://oxpecker.equisaas-bd.com/demo`** with zero login to run our 1-click analysis for Health ID `HP-2026-8841`, inspect `"কেন এই ফলাফল"`, toggle `"ডাক্তার যাচাই করেছেন"`, and test `/emergency-reader` offline QR verification.

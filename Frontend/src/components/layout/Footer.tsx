@@ -51,6 +51,8 @@ export function Footer({ showFeaturedHospitals }: { showFeaturedHospitals?: bool
   ];
 
   const PLATFORM_LINKS = [
+    { label: "Business Model", href: "/business-model" },
+    { label: "60-Second Judge Demo", href: "/demo" },
     { label: "About Oxpecker AI", href: "/about" },
     { label: "Privacy Policy", href: "/privacy" },
     { label: "Terms of Use", href: "/terms" },

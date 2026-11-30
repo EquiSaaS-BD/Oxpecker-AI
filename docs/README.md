@@ -21,6 +21,7 @@ Welcome to the central technical, product, security, and operational documentati
 | **11** | [Deployment, DevOps & Runbook](./11_Deployment_DevOps_and_Runbook.md) | SRE, DevOps, On-Call Engineers | Local/Docker/Cloud setup, `prisma generate`/migrate workflow, health probes, DB-offline fallback & incident response runbooks |
 | **12** | [SaaS Operations, SLA & B2B Onboarding](./12_SaaS_Operations_SLA_and_B2B_Onboarding.md) | Customer Success, Hospital Ops, B2B Sales | Hospital/clinic onboarding SOP, BMDC verification workflow, support tiers, target SLAs, tenant offboarding & FHIR export |
 | **13** | [Architecture Decision Records (ADR)](./13_ADR_Architecture_Decision_Records.md) | Architects, New Engineers | ADR-001 through ADR-004 documenting key security, cryptography, hybrid runtime, and multi-tenancy decisions |
+| **14** | [Unified Business Model & Worldwide Readiness](./14_Business_Model_and_Global_Readiness.md) | Judges, Investors, Partners | 100% Free Patients (`৳0`), 10% Partner Commission (+ Software/AI/White-Label), BMDC Blue Badge Subscription, Visit/Click Ads, 5-Stage Rollout & Worldwide Design |
 | **15** | [Scalability & NRB / Global Builder Collaboration](./15_Scalability_and_NRB_Collaboration.md) | Cloud Architects, NRB Partners, Open-Source Contributors | Microsoft Azure scaling topology, Redis/read-replica roadmap, HL7 FHIR R4 / WHO ATC standards, 3-pillar NRB collaboration framework |
 
 ---

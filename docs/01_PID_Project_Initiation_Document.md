@@ -33,13 +33,15 @@ Healthcare delivery in Bangladesh and comparable emerging markets suffers from f
 
 ## 3. Business Case & Revenue Alignment
 
-| Segment | Target Customer | Core Value Delivered | Codebase Support |
-| :--- | :--- | :--- | :--- |
-| **B2B SaaS** | Hospitals, Clinics, Group Practices | Multi-tenant HMS (bookings, admissions, billing), Doctor Smart Pad, BMDC-verified doctor directory, Assistant queue | `Organization` / `organizationId` isolation across `Prisma` models, `/hospital/*`, `/doctor/*`, `/assistant/*` |
-| **B2C Platform** | Citizens, Patients, Chronic Care Families | Bilingual AI health assistant, prescription OCR & generic price comparator, encrypted medical document vault, HealthPass QR | `/chat`, `/dashboard`, `/health-card`, `/reports`, `/medicines` |
-| **B2G / NGO** | DGHS, ICT Division, Public Hospitals, NGOs | HL7 FHIR R4 Bundle export (`WHO ATC`), offline `YUNET1:` emergency QR, national telemetry & audit logs | `dghs-fhir.ts`, `healthpass-offline-qr.ts`, `/api/admin/telemetry`, `AuditLog` |
+> **Full Specification:** See [14. Unified Business Model & Worldwide Readiness](./14_Business_Model_and_Global_Readiness.md) and live page [`/business-model`](https://oxpecker.equisaas-bd.com/business-model).  
+> **Transparency Note:** All prices are proposed (subject to market validation). Current revenue = `৳0`; the 90-day free pilot (20 clinics, 100 professionals) is a rollout plan, not claimed traction.
 
-> **Scope Note (`[PLANNED / ROADMAP]`):** Automated payment gateway checkouts (SSLCommerz, bKash, Nagad, Stripe) and SMS/Email OTP verification gates are intentionally excluded from the current release and tracked separately for commercial billing rollout.
+| Segment | Target Stakeholder | Core Value Delivered | Revenue / Cost Model |
+| :--- | :--- | :--- | :--- |
+| **Patients (B2C)** | Citizens, Patients, Chronic Care Families | Digital Health ID, Bengali AI Assistant, Prescription Scanner, Doctor Directory | **Always `৳0` Free** (zero surcharge on patient bills) |
+| **Primary Partner Core (B2B)** | Hospitals, Diagnostic Centers, Doctors | Patient flow + Management software (HMS/LIS) + Platform AI + **White-Label License** + Doctor Report Analyzer | **10% Commission** on Oxpecker-referred payments (after 90-day `৳0` pilot) |
+| **Optional Trust & Discovery** | BMDC-Verified Doctors, Clinics, Hospitals | **Verified Blue Badge** (Subscription + BMDC check), full profile, analytics, **Visit & Click-Based Sponsored Ads (CPC/CPV)** | Proposed `৳499–999/mo` Blue Badge; CPC/CPV Ads (Boost `৳500–1,000/wk` proposed; mandatory Sponsored label) |
+| **Roadmap & Global** | Pharmacies, NRB Families, NGOs / International Partners | Pharmacy order commission, NRB remote family care subscription, Lab Report Analyzer rev-share, HL7 FHIR R4 worldwide portability | Dedicated expansion models; country-agnostic worldwide design |
 
 ---
 

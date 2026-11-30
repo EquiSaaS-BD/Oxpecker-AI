@@ -418,6 +418,18 @@ export function MegaMenuNavbar({
               {/* 3. Direct Links */}
               <li>
                 <Link
+                  href="/business-model"
+                  className={cn(
+                    "inline-flex rounded-full px-2.5 lg:px-4 py-1.5 lg:py-2 text-xs lg:text-sm font-semibold transition-colors",
+                    "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900",
+                    pathname === "/business-model" && "bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 font-bold"
+                  )}
+                >
+                  {t("Business Model", "বিজনেস মডেল")}
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/doctors"
                   className={cn(
                     "inline-flex rounded-full px-2.5 lg:px-4 py-1.5 lg:py-2 text-xs lg:text-sm font-semibold transition-colors",

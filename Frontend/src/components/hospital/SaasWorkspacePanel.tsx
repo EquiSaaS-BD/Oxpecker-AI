@@ -195,33 +195,33 @@ export function SaasWorkspacePanel() {
             </div>
           </div>
 
-          {/* Subscription Sandbox Checkout (bKash / Nagad / SSLCommerz) */}
+          {/* Partner Plan & Sandbox Checkout (Proposed Pricing — 90-Day Pilot + 10% Commission Core) */}
           <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
               <CreditCard className="w-4 h-4 text-teal-600" />
-              Upgrade Plan (Sandbox / Provider Interface):
+              Partner Tier (Sandbox • Proposed Pricing):
             </span>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => handlePlanUpgrade("clinic_starter", "bkash")}
-                className="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
               >
-                bKash • Clinic Starter (৳2,999)
+                90-Day Free Pilot (৳0 + 10% Comm.)
               </button>
               <button
                 type="button"
                 onClick={() => handlePlanUpgrade("clinic_pro", "nagad")}
-                className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
               >
-                Nagad • Clinic Pro (৳7,999)
+                Verified Blue Badge (৳499–999/mo*)
               </button>
               <button
                 type="button"
                 onClick={() => handlePlanUpgrade("lab_enterprise", "sslcommerz")}
                 className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
               >
-                SSLCommerz • Lab Enterprise (৳24,999)
+                White-Label Hospital/Lab Partner
               </button>
             </div>
           </div>

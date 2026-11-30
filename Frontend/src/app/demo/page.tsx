@@ -46,10 +46,10 @@ export default function JudgeDemoPage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
-              href="/hospital/dashboard/integrations"
+              href="/business-model"
               className="inline-flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold"
             >
-              <span className="inline-flex items-center gap-1.5"><Building2 className="w-4 h-4 text-teal-600" /> Clinic B2B SaaS Portal</span>
+              <span className="inline-flex items-center gap-1.5"><Building2 className="w-4 h-4 text-teal-600" /> Business Model (10% + Free Patient)</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -77,8 +77,8 @@ export default function JudgeDemoPage() {
           <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-start gap-3">
             <Building2 className="w-5 h-5 text-teal-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-black text-slate-900">B2B Multi-Tenant SaaS Ready</p>
-              <p className="text-slate-600 mt-0.5">Workspace quotas, bKash/Nagad/SSLCommerz sandbox billing, clinic consent uploads, webhooks, and OpenAPI 3.1 docs.</p>
+              <p className="font-black text-slate-900">100% Free Patients • Partner-Funded</p>
+              <p className="text-slate-600 mt-0.5">10% partner commission (+ software, AI &amp; white-label), BMDC Blue Badge subscription, and visit/click-based ads.</p>
             </div>
           </div>
         </div>

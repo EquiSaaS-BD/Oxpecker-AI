@@ -13,7 +13,8 @@ Oxpecker AI solves fragmented medical records, illegible handwritten prescriptio
 | **Live Production Portal** | https://oxpecker.equisaas-bd.com/ | Full multi-role portal hosted on Microsoft Azure (`oxpecker-web` + `oxpecker-api`) |
 | **60-Second Zero-Login Demo** | https://oxpecker.equisaas-bd.com/demo | Seeded Health ID **`HP-2026-8841`**, 1-click deterministic Lab Report Analyzer, `"কেন এই ফলাফল"` reasoning, `"ডাক্তার যাচাই করেছেন"` HITL badge, longitudinal HbA1c chart, and specialist routing |
 | **Air-Gapped Emergency QR Reader** | https://oxpecker.equisaas-bd.com/emergency-reader | Zero-internet client-side FIPS 180-4 SHA-256 + HMAC-SHA256 verification (`< 50 ms`) with tamper rejection |
-| **Enterprise Docs & Governance** | [docs/README.md](./docs/README.md) | 14 engineering, clinical safety, ethical AI, FHIR compliance, and NRB scalability documents (`01`–`15`) |
+| **Unified Business Model (Public)** | https://oxpecker.equisaas-bd.com/business-model | Patients `৳0` Free Forever • 10% Partner Commission (+ Software, AI & White-Label) • Verified Blue Badge • Visit/Click Ads • Worldwide Readiness |
+| **Enterprise Docs & Governance** | [docs/README.md](./docs/README.md) | 15 engineering, business model, clinical safety, ethical AI, FHIR compliance, and NRB scalability documents (`01`–`15`) |
 | **Global & NRB Contributor Guide** | [CONTRIBUTING.md](./CONTRIBUTING.md) | Onboarding guide for NRB clinicians, AI safety researchers, and global open-source builders |
 
 ### Judge Login Credentials (`https://oxpecker.equisaas-bd.com/login`)
@@ -182,7 +183,12 @@ erDiagram
 - **Deterministic Reference-Range Engine:** Code assigns flags (`স্বাভাবিক` / `কম` / `বেশি`) across CBC, HbA1c, FBS/RBS (`mg/dL` & `mmol/L`), Lipid Profile, Creatinine + CKD-EPI eGFR, LFT, TSH, Vitamin D, and Urine R/E—never delegated to LLMs. Lab-printed reference ranges take precedence when available.
 - **Hard AI Safety Guardrails:** Critical values/symptoms trigger an emergency `999` override banner first; definitive diagnosis phrases or unmeasured accuracy percentages are rejected/sanitized and logged.
 - **Longitudinal Trends & Doctor Review Loop:** Compare repeated tests (e.g., `HbA1c` across dates), generate 24-hour expiring share links, and let registered doctors verify summaries with `"ডাক্তার যাচাই করেছেন"` badges while keeping full edit history.
-- **Multi-Tenant B2B SaaS & Directory Routing:** Workspace quotas (`free`, `clinic_starter`, `clinic_pro`, `lab_enterprise`), consent-gated specialist leads (`/doctors?specialty=...`), clinic-branded PDFs, OpenAPI 3.1 (`/api/saas/workspace?openapi=1`), and webhooks.
+- **Multi-Tenant Partner Ecosystem & Unified Business Model ([`/business-model`](https://oxpecker.equisaas-bd.com/business-model) | [docs/14](./docs/14_Business_Model_and_Global_Readiness.md)):**
+  - **Patients:** Always **`৳0` Free** (Digital Health ID, Bengali AI, Prescription Scanner, Doctor Directory; zero patient surcharges).
+  - **Primary Partner Revenue — 10% Commission:** Hospitals, diagnostic labs, and doctors pay `10%` on Oxpecker-referred payments and receive **Patient Flow + Management Software + Platform AI + White-Label License** (plus assistive Doctor Report Analyzer).
+  - **Optional Verified Blue Badge Subscription:** Proposed `৳499–999/month` for doctors (higher custom tier for clinics/hospitals); strict rule: **Subscription + BMDC Verification = Blue Badge** (never sold unverified).
+  - **Optional Visit & Click-Based Ads (CPC / CPV):** Geo (District/Upazila) + specialty targeting (Boost `৳500–1,000/week` proposed -> PPC/CPV at scale); mandatory `"Sponsored / বিজ্ঞাপন"` label & verified partners only.
+  - **Worldwide Readiness & Honesty Notice:** Country-agnostic core ready for global localization; current revenue = `৳0`; 90-day free pilot (`20 clinics, 100 professionals`) is a rollout plan, not claimed traction.
 
 ---
 

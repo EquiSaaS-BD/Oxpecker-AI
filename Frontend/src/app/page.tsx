@@ -11,6 +11,7 @@ const HowItWorksSection = dynamic(() => import("@/components/landing/HowItWorksS
 const MedicalDirectory = dynamic(() => import("@/components/landing/MedicalDirectory").then(m => m.MedicalDirectory), { ssr: true });
 const MedicineMarqueeSection = dynamic(() => import("@/components/landing/MedicineMarqueeSection").then(m => m.MedicineMarqueeSection), { ssr: true });
 const SecurityAndFAQ = dynamic(() => import("@/components/landing/SecurityAndFAQ").then(m => m.SecurityAndFAQ), { ssr: true });
+const BusinessModelSection = dynamic(() => import("@/components/landing/BusinessModelSection").then(m => m.BusinessModelSection), { ssr: true });
 const FinalCTASection = dynamic(() => import("@/components/landing/FinalCTASection").then(m => m.FinalCTASection), { ssr: true });
 
 export default function LandingPage() {
@@ -41,8 +42,9 @@ export default function LandingPage() {
         {/* 8. Simple 4-Step Patient Process */}
         <HowItWorksSection />
 
-        {/* 9. Security Commitments, FAQ & Call to Action */}
+        {/* 9. Security Commitments, Business Model & Call to Action */}
         <SecurityAndFAQ />
+        <BusinessModelSection />
         <FinalCTASection />
       </main>
 
