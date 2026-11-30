@@ -292,6 +292,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const login = async (userData: AppUser, options?: { cookieAlreadySet?: boolean }) => {
+    if (typeof window !== "undefined") {
+      (window as any).__OXPECKER_LOGGING_OUT__ = false;
+    }
+
+    const switchingUser = Boolean(user && !isSameAppUser(userData, user));
     const normalized = mergePersistedProfile(userData, user);
     if (normalized.image) {
       saveUserAvatarEverywhere({ id: normalized.id, email: normalized.email, image: normalized.image });
@@ -325,14 +330,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Ensure HttpOnly cookie is written before navigating so middleware does not bounce to /login
     const storedRedirect =
       typeof window !== "undefined" ? sessionStorage.getItem("redirect_after_login") : null;
+    const queryRedirect =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
 
     if (storedRedirect) {
       sessionStorage.removeItem("redirect_after_login");
     }
 
-    const safeTarget = getAuthorizedRedirectUrl(storedRedirect, normalized.role);
-    router.replace(safeTarget);
-    router.refresh();
+    const safeTarget = getAuthorizedRedirectUrl(
+      switchingUser ? null : (storedRedirect || queryRedirect),
+      normalized.role
+    );
+    if (typeof window !== "undefined") {
+      window.location.replace(safeTarget);
+    } else {
+      router.replace(safeTarget);
+    }
   };
 
   const clearAllClientAuthStorage = () => {
@@ -356,6 +369,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    if (typeof window !== "undefined") {
+      (window as any).__OXPECKER_LOGGING_OUT__ = true;
+    }
     setUser(null);
     clearAllClientAuthStorage();
     if (typeof sessionStorage !== "undefined") {
@@ -372,6 +388,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         supabase.auth.signOut().catch(() => {}),
       ]);
     } catch {}
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.clear();
+    }
     // Hard refresh/redirect to /login to completely eradicate lingering client caches
     if (typeof window !== "undefined") {
       window.location.href = "/login";

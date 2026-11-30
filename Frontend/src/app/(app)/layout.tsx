@@ -127,7 +127,9 @@ export default function AppLayout({
                 ? "overflow-hidden pt-14 lg:pt-0 2xl:pt-0 pb-0"
                 : (!isSpecialRoute ? "overflow-y-auto custom-scrollbar pt-14 lg:pt-0 2xl:pt-0 pb-16 md:pb-0" : "")
             }`}>
-              {!isSpecialRoute && pathname !== "/chat" && <HealthPassActivationBanner />}
+              {!isSpecialRoute && pathname !== "/chat" && (!user?.role || user.role === "patient") && (
+                <HealthPassActivationBanner />
+              )}
               {children}
             </main>
           </div>

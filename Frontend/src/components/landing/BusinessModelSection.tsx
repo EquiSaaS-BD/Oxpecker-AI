@@ -5,56 +5,56 @@ import { ArrowRight, BadgeCheck, Globe2, Megaphone, Percent, ShieldCheck } from 
 
 export function BusinessModelSection() {
   return (
-    <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 bg-slate-50/80 border-t border-slate-200/80">
+    <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 bg-[#FAFAFA] border-t border-slate-200/80">
       <div className="max-w-7xl mx-auto space-y-8">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-2 max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-black uppercase tracking-wider">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Business Model &amp; Worldwide Readiness
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               100% Free for Patients. Partner-Funded, Globally Scalable Ecosystem.
             </h2>
-            <p className="text-sm text-slate-600">
-              Patients never pay extra (<strong className="text-slate-900">৳0 forever</strong>). Verified hospitals, diagnostic centers, and doctors fund the platform while receiving patient flow, management software, AI, and white-label licensing.
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Patients never pay extra (<strong className="font-semibold text-slate-900">৳0 forever</strong>). Verified hospitals, diagnostic centers, and doctors fund the platform while receiving patient flow, management software, AI, and white-label licensing.
             </p>
           </div>
           <Link
             href="/business-model"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold w-fit shrink-0 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium w-fit shrink-0 transition-colors"
           >
             Full Business Model &amp; Validation <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2 shadow-2xs">
-            <ShieldCheck className="w-5 h-5 text-emerald-600" />
-            <h3 className="text-sm font-black text-slate-900">Patients: Always ৳0 Free</h3>
+          <div className="bg-white rounded-xl border border-slate-200/80 p-5 space-y-2">
+            <ShieldCheck className="w-5 h-5 text-slate-700" />
+            <h3 className="text-sm font-semibold text-slate-900">Patients: Always ৳0 Free</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
               Digital Health ID, Bengali AI assistant, prescription scanner, and doctor directory with zero hidden patient charges.
             </p>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2 shadow-2xs">
-            <Percent className="w-5 h-5 text-slate-900" />
-            <h3 className="text-sm font-black text-slate-900">10% Partner Commission</h3>
+          <div className="bg-white rounded-xl border border-slate-200/80 p-5 space-y-2">
+            <Percent className="w-5 h-5 text-slate-700" />
+            <h3 className="text-sm font-semibold text-slate-900">10% Partner Commission</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Primary revenue on Oxpecker-referred partner payments—bundled with management software, AI, and white-label license.
+              Primary revenue on Oxpecker-referred partner payments, bundled with management software, AI, and white-label license.
             </p>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2 shadow-2xs">
-            <BadgeCheck className="w-5 h-5 text-sky-600" />
-            <h3 className="text-sm font-black text-slate-900">Verified Blue Badge</h3>
+          <div className="bg-white rounded-xl border border-slate-200/80 p-5 space-y-2">
+            <BadgeCheck className="w-5 h-5 text-slate-700" />
+            <h3 className="text-sm font-semibold text-slate-900">Verified Blue Badge</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Optional subscription (proposed ৳499–999/mo for doctors) + mandatory BMDC verification for full profile &amp; analytics.
+              Optional subscription (proposed ৳499-999/mo for doctors) + mandatory BMDC verification for full profile &amp; analytics.
             </p>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2 shadow-2xs">
+          <div className="bg-white rounded-xl border border-slate-200/80 p-5 space-y-2">
             <div className="flex items-center gap-2">
-              <Megaphone className="w-5 h-5 text-teal-600" />
+              <Megaphone className="w-5 h-5 text-slate-700" />
               <Globe2 className="w-4 h-4 text-slate-400" />
             </div>
-            <h3 className="text-sm font-black text-slate-900">Visit/Click Ads &amp; Worldwide</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Visit/Click Ads &amp; Worldwide</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
               Geo + specialty CPC/CPV ads (mandatory Sponsored label, verified partners only) built on a country-agnostic worldwide core.
             </p>

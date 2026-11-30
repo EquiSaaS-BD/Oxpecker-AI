@@ -16,7 +16,7 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { useAuth, type UserRole } from "@/context/AuthContext";
 import { initiateGoogleSignIn } from "@/lib/googleAuth";
-import { getAuthorizedRedirectUrl } from "@/lib/rbac";
+import { getAuthorizedRedirectUrl, getRoleHomePath } from "@/lib/rbac";
 
 const GoogleIcon = ({ size = 20 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24">
@@ -52,6 +52,8 @@ function LoginForm() {
 
   useEffect(() => {
     if (isLoading || !isAuthenticated || !user || hasRedirectedRef.current || isSubmitting) return;
+    const queryRedirect = searchParams?.get("redirect");
+    if (!queryRedirect) return;
     let active = true;
 
     async function verifyAndRedirect() {
@@ -60,17 +62,16 @@ function LoginForm() {
           credentials: "include",
           cache: "no-store",
         });
-        if (!active) return;
+        if (!active || hasRedirectedRef.current) return;
         if (!res.ok) {
-          // Server cookie missing/invalid — clear stale client state in place instead of looping
           clearStaleSession();
           return;
         }
+        const sessionData = await res.json().catch(() => null);
+        const authoritativeRole = (sessionData?.user?.role as UserRole) || role;
         hasRedirectedRef.current = true;
-        const storedUrl = sessionStorage.getItem("redirect_after_login");
-        if (storedUrl) sessionStorage.removeItem("redirect_after_login");
-        const queryRedirect = searchParams?.get("redirect");
-        const safeTarget = getAuthorizedRedirectUrl(storedUrl || queryRedirect, role);
+        sessionStorage.removeItem("redirect_after_login");
+        const safeTarget = getAuthorizedRedirectUrl(queryRedirect, authoritativeRole);
         router.replace(safeTarget);
       } catch {
         // Keep user safely on /login if session verification fails
@@ -94,6 +95,9 @@ function LoginForm() {
 
     try {
       const lowerEmail = email.toLowerCase().trim();
+      if (typeof window !== "undefined" && user && user.email?.toLowerCase() !== lowerEmail) {
+        sessionStorage.removeItem("redirect_after_login");
+      }
       let localProfile: any = null;
 
       if (typeof window !== "undefined") {
@@ -230,6 +234,23 @@ function LoginForm() {
               Welcome back! Please enter your details.
             </p>
           </div>
+
+          {!isLoading && isAuthenticated && user && (
+            <div className="mb-5 rounded-[10px] border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <p className="text-slate-600 truncate">
+                  Signed in as <strong className="text-slate-900 font-semibold">{user.email}</strong>{" "}
+                  <span className="capitalize text-slate-500">({user.role})</span>
+                </p>
+              </div>
+              <Link
+                href={getRoleHomePath(role)}
+                className="shrink-0 font-semibold text-sky-700 hover:text-sky-800 whitespace-nowrap"
+              >
+                Go to Dashboard &rarr;
+              </Link>
+            </div>
+          )}
 
           {/* Continue with Google */}
           <button

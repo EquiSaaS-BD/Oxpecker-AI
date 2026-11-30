@@ -6,14 +6,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useSpeechToText, VoiceMicButton, VoiceWaveform } from "./VoiceInput";
 
 export const chatModeSuggestions = [
-  { icon: Stethoscope, title: "Analyze my symptoms", promptText: "I would like to analyze my current symptoms. Please help me assess them.", color: "text-blue-500", bg: "bg-blue-50" },
-  { icon: Pill, title: "Compare medicines", promptText: "I want to compare medicines and understand their uses and dosages.", color: "text-purple-500", bg: "bg-purple-50" },
-  { icon: FileText, title: "Scan prescription", promptText: "Can you help me understand a doctor prescription?", color: "text-green-500", bg: "bg-green-50" },
-  { icon: Activity, title: "Analyze blood report", promptText: "I want to analyze a blood test or medical lab report.", color: "text-rose-500", bg: "bg-rose-50" },
-  { icon: Apple, title: "Calculate food calories", promptText: "I want to calculate food calories and get dietary recommendations.", color: "text-orange-500", bg: "bg-orange-50" },
-  { icon: Building2, title: "Find nearby hospitals", promptText: "Can you help me locate nearby hospitals with specialized facilities?", color: "text-indigo-500", bg: "bg-indigo-50" },
-  { icon: User, title: "Find a specialist doctor", promptText: "I need to find a specialist doctor for my health concern.", color: "text-teal-500", bg: "bg-teal-50" },
-  { icon: HeartPulse, title: "Check health risks", promptText: "I want to check potential health risk factors.", color: "text-pink-500", bg: "bg-pink-50" },
+  { icon: Stethoscope, title: "Analyze my symptoms", category: "symptoms", desc: "Symptom assessment & clinical triage", promptText: "I would like to analyze my current symptoms. Please help me assess them.", color: "text-blue-600", bg: "bg-blue-50" },
+  { icon: Pill, title: "Compare medicines", category: "medicines", desc: "DGDA prices, dosage & generics", promptText: "I want to compare medicines and understand their uses and dosages.", color: "text-purple-600", bg: "bg-purple-50" },
+  { icon: FileText, title: "Scan prescription", category: "prescriptions", desc: "Extract medicines & schedules", promptText: "Can you help me understand a doctor prescription?", color: "text-emerald-600", bg: "bg-emerald-50" },
+  { icon: Activity, title: "Analyze blood report", category: "symptoms", desc: "Lab parameter flags & trends", promptText: "I want to analyze a blood test or medical lab report.", color: "text-rose-600", bg: "bg-rose-50" },
+  { icon: Apple, title: "Calculate food calories", category: "nutrition", desc: "Nutrition, diet & calorie breakdown", promptText: "I want to calculate food calories and get dietary recommendations.", color: "text-orange-600", bg: "bg-orange-50" },
+  { icon: Building2, title: "Find nearby hospitals", category: "hospitals", desc: "Hospitals, ICU beds & emergency", promptText: "Can you help me locate nearby hospitals with specialized facilities?", color: "text-indigo-600", bg: "bg-indigo-50" },
+  { icon: User, title: "Find a specialist doctor", category: "hospitals", desc: "BMDC-verified specialist directory", promptText: "I need to find a specialist doctor for my health concern.", color: "text-teal-600", bg: "bg-teal-50" },
+  { icon: HeartPulse, title: "Check health risks", category: "emergency", desc: "Red-flag signs & preventive risks", promptText: "I want to check potential health risk factors.", color: "text-pink-600", bg: "bg-pink-50" },
 ];
 
 export type ChatMode = {
@@ -252,30 +252,45 @@ export function ChatInput({
           )}
         </AnimatePresence>
 
-        {/* Floating Mention Menu */}
+        {/* Floating @ Mention Agent Menu */}
         <AnimatePresence>
           {showMentionMenu && filteredSuggestions.length > 0 && (
             <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 5, scale: 0.98 }}
-              className="absolute bottom-full mb-3 left-4 sm:left-12 w-[280px] glass-panel rounded-2xl p-1.5 z-50 overflow-hidden"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.14 }}
+              className="absolute bottom-full mb-2.5 left-2 sm:left-10 w-[310px] sm:w-[340px] bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 z-50 overflow-hidden"
             >
-              <div className="px-2 pt-2 pb-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">Select a Mode</div>
-              <div className="flex flex-col max-h-[220px] overflow-y-auto custom-scrollbar">
+              <div className="px-2.5 pt-1.5 pb-1 flex items-center justify-between text-[11px] font-medium text-slate-400">
+                <span>Mention a health tool</span>
+                <span className="font-mono text-[10px]">↑↓ · Enter</span>
+              </div>
+              <div className="flex flex-col max-h-[300px] overflow-y-auto">
                 {filteredSuggestions.map((item, idx) => (
                   <button
-                    key={idx}
-                    onClick={() => handleMentionSelect(item)}
-                    className={`flex items-center gap-3 w-full p-2 rounded-xl transition-all text-left ${idx === mentionIndex ? 'bg-slate-100' : 'hover:bg-slate-50'}`}
+                    key={item.title}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleMentionSelect(item);
+                    }}
+                    className={`flex items-center gap-2.5 w-full px-2.5 py-2 rounded-[9px] transition-colors text-left cursor-pointer ${
+                      idx === mentionIndex ? "bg-[#ececec]" : "hover:bg-[#f2f2f2]"
+                    }`}
                     onMouseEnter={() => setMentionIndex(idx)}
                   >
-                    <div className={`w-8 h-8 rounded-xl ${item.bg} flex items-center justify-center ${item.color} shrink-0 shadow-sm border border-black/5`}>
-                      <item.icon size={16} strokeWidth={2.5} />
+                    <div className={`w-7 h-7 rounded-[8px] ${item.bg} flex items-center justify-center ${item.color} shrink-0`}>
+                      <item.icon size={14} strokeWidth={2} />
                     </div>
-                    <span className="font-bold text-[13px] text-slate-700">
-                      {item.title}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block font-semibold text-[13px] text-sky-700 truncate">
+                        @{item.title}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 truncate">
+                        {item.desc}
+                      </span>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -390,32 +405,33 @@ export function ChatInput({
                 </motion.div>
               )}
             </AnimatePresence>
-            {/* Selected Mode Chip */}
+            {/* Selected AI-Agent @Mention Chip */}
             <AnimatePresence>
               {selectedMode && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 5, height: 0, marginBottom: 0 }}
-                  animate={{ opacity: 1, y: 0, height: 'auto', marginBottom: 6 }}
-                  exit={{ opacity: 0, y: 5, height: 0, marginBottom: 0 }}
-                  className="overflow-hidden"
+                <motion.div
+                  initial={{ opacity: 0, y: 4, height: 0, marginBottom: 0 }}
+                  animate={{ opacity: 1, y: 0, height: 'auto', marginBottom: 4 }}
+                  exit={{ opacity: 0, y: 4, height: 0, marginBottom: 0 }}
+                  transition={{ duration: 0.14 }}
+                  className="overflow-hidden px-1.5"
                 >
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-100/80 rounded-[10px] w-fit border border-slate-200/60 shadow-sm">
-                    <div className="flex items-center gap-2">
-                      {selectedMode.icon && (
-                        <div className={`w-5 h-5 rounded-[6px] flex items-center justify-center ${selectedMode.bg} ${selectedMode.color} shadow-sm border border-white/50`}>
-                          <selectedMode.icon size={12} strokeWidth={3} />
-                        </div>
-                      )}
-                      <span className="text-[12px] font-bold text-slate-700">{selectedMode.title}</span>
-                    </div>
-                    <button 
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-sky-50 hover:bg-sky-100/70 rounded-[8px] transition-colors">
+                    {selectedMode.icon && (
+                      <selectedMode.icon size={13} strokeWidth={2.2} className="text-sky-600 shrink-0" />
+                    )}
+                    <span className="text-[12.5px] font-semibold text-sky-700 tracking-tight">
+                      @{selectedMode.title}
+                    </span>
+                    <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelectMode?.(null);
-                      }} 
-                      className="text-slate-500 hover:text-slate-600 hover:bg-slate-200 p-0.5 rounded-full transition-colors ml-2"
+                      }}
+                      aria-label={`Remove ${selectedMode.title}`}
+                      className="text-sky-500 hover:text-sky-800 hover:bg-sky-200/60 p-0.5 rounded-md transition-colors ml-0.5 cursor-pointer"
                     >
-                      <X size={14} />
+                      <X size={13} />
                     </button>
                   </div>
                 </motion.div>
@@ -441,7 +457,7 @@ export function ChatInput({
                     setMentionIndex((prev) => (prev - 1 + filteredSuggestions.length) % filteredSuggestions.length);
                     return;
                   }
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' || e.key === 'Tab') {
                     e.preventDefault();
                     handleMentionSelect(filteredSuggestions[mentionIndex]);
                     return;

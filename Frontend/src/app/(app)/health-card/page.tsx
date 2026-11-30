@@ -340,23 +340,18 @@ export default function HealthCardPage() {
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-5xl mx-auto">
 
-      {/* Header */}
+      {/* Minimalist Header */}
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 via-sky-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-sky-500/20">
-            <CreditCard size={24} className="text-white" />
+          <div className="w-10 h-10 rounded-[10px] bg-slate-100 flex items-center justify-center text-slate-800 shrink-0">
+            <CreditCard size={19} />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Oxpecker HealthPass
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
-                PROD GRADE
-              </span>
-            </div>
-            <p className="text-slate-500 text-xs sm:text-sm">
-              Smart Digital Medical Passport • National Health Ecosystem of Bangladesh
+            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
+              Oxpecker HealthPass
+            </h1>
+            <p className="text-slate-500 text-xs mt-0.5">
+              Digital Medical Passport · Bangladesh
             </p>
           </div>
         </div>
@@ -364,24 +359,26 @@ export default function HealthCardPage() {
         {card && (
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleAutoLocate}
               disabled={isLocating}
-              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all border border-slate-200"
+              className="flex items-center gap-1.5 h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-[10px] transition-colors border border-slate-200 cursor-pointer"
               title="Sync district & postal code via GPS"
             >
               {isLocating ? (
-                <Loader2 size={14} className="animate-spin text-sky-600" />
+                <Loader2 size={14} className="animate-spin text-slate-500" />
               ) : (
-                <Compass size={14} className="text-sky-600" />
+                <Compass size={14} className="text-slate-500" />
               )}
               <span>{isLocating ? "Syncing..." : "Auto Location"}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => setIsFlipped(!isFlipped)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold rounded-xl transition-all border border-sky-200 shadow-xs"
+              className="flex items-center gap-1.5 h-9 px-3.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-[10px] transition-colors border border-slate-200 cursor-pointer"
             >
-              <FlipHorizontal size={14} className="text-sky-600" />
+              <FlipHorizontal size={14} className="text-slate-500" />
               <span>{isFlipped ? "Flip to Front" : "Flip to Back"}</span>
             </button>
           </div>
@@ -483,29 +480,25 @@ export default function HealthCardPage() {
       {/* Card Section */}
       {card && !showVerification && (
         <>
-          {/* EQUALIZED TAB NAVIGATION (Grid 3 cols, identical width & height) */}
-          <div className="grid grid-cols-3 w-full max-w-2xl mx-auto p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80 mb-8 shadow-xs">
+          {/* Minimalist Single-Line Tab Navigation */}
+          <div className="grid grid-cols-3 w-full max-w-xl mx-auto p-1 bg-slate-100 rounded-[12px] mb-8">
             {[
-              { key: "card" as const, label: "Digital Card", sub: "3D HealthPass", icon: CreditCard },
-              { key: "history" as const, label: "Visit History", sub: "Clinical Visits", icon: Calendar },
-              { key: "medications" as const, label: "Active Medications", sub: "Prescriptions", icon: Pill },
-            ].map(({ key, label, sub, icon: Icon }) => (
+              { key: "card" as const, label: "Digital Card", icon: CreditCard },
+              { key: "history" as const, label: "Visit History", icon: Calendar },
+              { key: "medications" as const, label: "Active Medications", icon: Pill },
+            ].map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
+                type="button"
                 onClick={() => setActiveTab(key)}
-                className={`h-14 flex flex-col items-center justify-center rounded-xl transition-all font-semibold ${
+                className={`h-10 flex items-center justify-center gap-1.5 rounded-[9px] text-xs sm:text-[13px] transition-colors cursor-pointer ${
                   activeTab === key
-                    ? "bg-white text-sky-700 shadow-sm border border-slate-200/60 font-bold"
-                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 font-medium"
+                    ? "bg-white text-slate-900 font-semibold shadow-2xs"
+                    : "text-slate-500 hover:text-slate-900 font-medium"
                 }`}
               >
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm">
-                  <Icon size={16} className={activeTab === key ? "text-sky-600" : "text-slate-400"} />
-                  <span>{label}</span>
-                </div>
-                <span className="text-[10px] text-slate-400 font-normal hidden sm:block leading-none mt-0.5">
-                  {sub}
-                </span>
+                <Icon size={15} className={activeTab === key ? "text-slate-900" : "text-slate-400"} />
+                <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
@@ -745,41 +738,50 @@ export default function HealthCardPage() {
                 transition={{ duration: 0.2 }}
                 className="space-y-4"
               >
-                <div className="flex items-center justify-between pb-1 border-b border-slate-200/80">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200/80">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 tracking-tight">Clinical Consultation & Prescription History</h3>
-                    <p className="text-xs text-slate-500 font-medium">Official medical records, diagnostic vitals, and physician prescriptions</p>
+                    <h3 className="text-base font-semibold text-slate-900 tracking-tight">
+                      Clinical Consultation & Prescription History
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Official medical records, diagnostic vitals, and physician prescriptions
+                    </p>
                   </div>
-                  <span className="text-xs font-bold text-sky-700 bg-sky-100/70 border border-sky-200 px-3 py-1 rounded-full">
+                  <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-[6px] tabular-nums shrink-0">
                     {visits.length} {visits.length === 1 ? "Record" : "Records"}
                   </span>
                 </div>
 
                 {visits.length === 0 ? (
-                  <div className="text-center py-16 text-slate-400 bg-white border border-slate-200 rounded-3xl p-8">
-                    <Calendar size={44} className="mx-auto mb-3 opacity-30 text-sky-600" />
-                    <p className="font-bold text-slate-700 text-sm">No clinical visits recorded</p>
-                    <p className="text-xs text-slate-400 mt-1">Hospital and clinic visit history will appear here automatically.</p>
+                  <div className="text-center py-16 text-slate-400 bg-white border border-slate-200/80 rounded-xl p-8">
+                    <Calendar size={36} className="mx-auto mb-3 opacity-30 text-slate-500" />
+                    <p className="font-semibold text-slate-700 text-sm">No clinical visits recorded</p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Hospital and clinic visit history will appear here automatically.
+                    </p>
                   </div>
                 ) : (
                   visits.map((v) => (
                     <div
                       key={v.id}
-                      className="bg-white border border-slate-200 hover:border-sky-300 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all"
+                      className="bg-white border border-slate-200/80 hover:border-slate-300/90 rounded-xl p-5 transition-colors"
                     >
                       {/* Top Header: Doctor + Hospital + Date */}
-                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                        <div className="flex items-start gap-3">
-                          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                            <Stethoscope size={22} />
+                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5">
+                        <div className="flex items-start gap-3.5">
+                          <div className="w-10 h-10 rounded-[10px] bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                            <Stethoscope size={19} />
                           </div>
                           <div>
-                            <h4 className="font-extrabold text-slate-900 text-base leading-tight">{v.doctor_name}</h4>
-                            <p className="text-xs text-sky-700 font-semibold mt-0.5">{v.department || "General Medicine"}</p>
-                            <p className="text-xs text-slate-600 font-medium">{v.hospital_name}</p>
+                            <h4 className="font-semibold text-slate-900 text-[15px] leading-snug">
+                              {v.doctor_name}
+                            </h4>
+                            <p className="text-xs text-slate-600 font-medium mt-0.5">
+                              {v.department || "General Medicine"} · {v.hospital_name}
+                            </p>
                             {v.location && (
                               <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-1">
-                                <MapPin size={11} className="text-sky-500 shrink-0" />
+                                <MapPin size={11} className="text-slate-400 shrink-0" />
                                 <span>{v.location}</span>
                               </p>
                             )}
@@ -787,12 +789,12 @@ export default function HealthCardPage() {
                         </div>
 
                         <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                          <span className="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 px-3 py-1 rounded-xl font-mono">
+                          <span className="text-xs font-mono text-slate-500 tabular-nums">
                             {formatDate(v.visit_date)}
                           </span>
                           <button
                             onClick={() => setSelectedVisit(v)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-[8px] transition-colors cursor-pointer"
                           >
                             <Eye size={13} />
                             <span>View Full Prescription</span>
@@ -802,41 +804,53 @@ export default function HealthCardPage() {
 
                       {/* Diagnosis & Summary */}
                       <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                          <span className="font-bold text-slate-500 text-[10px] uppercase tracking-wider block mb-1">
+                        <div className="p-3.5 bg-[#FAFAFA] rounded-[10px] border border-slate-200/70">
+                          <span className="font-semibold text-slate-500 text-[11px] uppercase tracking-wider block mb-1">
                             Primary Diagnosis
                           </span>
-                          <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+                          <span className="text-[13px] font-medium text-slate-900 leading-snug block">
                             {v.diagnosis}
                           </span>
                         </div>
-                        <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-100">
-                          <span className="font-bold text-slate-500 text-[10px] uppercase tracking-wider block mb-1">
+                        <div className="p-3.5 bg-[#FAFAFA] rounded-[10px] border border-slate-200/70">
+                          <span className="font-semibold text-slate-500 text-[11px] uppercase tracking-wider block mb-1">
                             Prescription Summary
                           </span>
-                          <span className="text-xs sm:text-sm font-semibold text-slate-700 leading-snug line-clamp-2">
+                          <span className="text-[13px] text-slate-700 leading-snug line-clamp-2 block">
                             {v.prescription_summary}
                           </span>
                         </div>
                       </div>
 
-                      {/* Vitals Bar (if present) */}
+                      {/* Unified Clinical EHR Vitals Strip */}
                       {v.vitals && (
-                        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs">
-                          <span className="font-bold text-slate-500 text-[10px] uppercase tracking-wider">
-                            Clinical Vitals:
+                        <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+                          <span className="font-semibold text-slate-400 text-[11px] uppercase tracking-wider">
+                            Clinical Vitals
                           </span>
-                          <span className="px-2.5 py-1 bg-red-50 text-red-700 border border-red-100 rounded-lg font-mono font-bold text-[11px]">
-                            BP: {v.vitals.bp}
+                          <span className="text-slate-500">
+                            BP:{" "}
+                            <strong className="font-mono font-semibold text-slate-900 tabular-nums">
+                              {v.vitals.bp}
+                            </strong>
                           </span>
-                          <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg font-mono font-bold text-[11px]">
-                            Pulse: {v.vitals.pulse}
+                          <span className="text-slate-500">
+                            Pulse:{" "}
+                            <strong className="font-mono font-semibold text-slate-900 tabular-nums">
+                              {v.vitals.pulse}
+                            </strong>
                           </span>
-                          <span className="px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-100 rounded-lg font-mono font-bold text-[11px]">
-                            Temp: {v.vitals.temp}
+                          <span className="text-slate-500">
+                            Temp:{" "}
+                            <strong className="font-mono font-semibold text-slate-900 tabular-nums">
+                              {v.vitals.temp}
+                            </strong>
                           </span>
-                          <span className="px-2.5 py-1 bg-sky-50 text-sky-800 border border-sky-100 rounded-lg font-mono font-bold text-[11px]">
-                            Weight: {v.vitals.weight}
+                          <span className="text-slate-500">
+                            Weight:{" "}
+                            <strong className="font-mono font-semibold text-slate-900 tabular-nums">
+                              {v.vitals.weight}
+                            </strong>
                           </span>
                         </div>
                       )}
@@ -856,47 +870,58 @@ export default function HealthCardPage() {
                 transition={{ duration: 0.2 }}
                 className="space-y-4"
               >
-                <div className="flex items-center justify-between pb-1 border-b border-slate-200/80">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200/80">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 tracking-tight">Active Ongoing Medications</h3>
-                    <p className="text-xs text-slate-500 font-medium">Currently prescribed therapeutic drugs, dosage frequencies, and duration</p>
+                    <h3 className="text-base font-semibold text-slate-900 tracking-tight">
+                      Active Ongoing Medications
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Currently prescribed therapeutic drugs, dosage frequencies, and duration
+                    </p>
                   </div>
-                  <span className="text-xs font-bold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-3 py-1 rounded-full">
+                  <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-[6px] tabular-nums shrink-0">
                     {card.current_medications.length} Active
                   </span>
                 </div>
 
                 {card.current_medications.length === 0 ? (
-                  <div className="text-center py-16 text-slate-400 bg-white border border-slate-200 rounded-3xl p-8">
-                    <Pill size={44} className="mx-auto mb-3 opacity-30 text-emerald-600" />
-                    <p className="font-bold text-slate-700 text-sm">No active medications currently prescribed</p>
-                    <p className="text-xs text-slate-400 mt-1">Prescribed medications from doctor visits will appear here.</p>
+                  <div className="text-center py-16 text-slate-400 bg-white border border-slate-200/80 rounded-xl p-8">
+                    <Pill size={36} className="mx-auto mb-3 opacity-30 text-slate-500" />
+                    <p className="font-semibold text-slate-700 text-sm">
+                      No active medications currently prescribed
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Prescribed medications from doctor visits will appear here.
+                    </p>
                   </div>
                 ) : (
                   card.current_medications.map((med, i) => (
                     <div
                       key={i}
-                      className="bg-white border border-slate-200 hover:border-emerald-300 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:shadow-md transition-all"
+                      className="bg-white border border-slate-200/80 hover:border-slate-300/90 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
                     >
-                      <div className="flex items-start sm:items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-100 to-teal-50 border border-emerald-200 flex items-center justify-center shrink-0 text-emerald-700 shadow-xs">
-                          <Pill size={22} />
+                      <div className="flex items-start sm:items-center gap-3.5">
+                        <div className="w-10 h-10 rounded-[10px] bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                          <Pill size={19} />
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-bold text-slate-900 text-base">{med.name}</h4>
-                            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md font-mono">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-semibold text-slate-900 text-[15px]">{med.name}</h4>
+                            <span className="text-[11px] font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded-[6px] font-mono">
                               {med.dosage}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-500 font-medium mt-1">
-                            Schedule: <span className="font-semibold text-slate-800">{med.frequency}</span>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Schedule: <span className="font-medium text-slate-800">{med.frequency}</span>
                             {med.duration && (
-                              <span> • Duration: <span className="font-semibold text-slate-800">{med.duration}</span></span>
+                              <span>
+                                {" "}
+                                · Duration: <span className="font-medium text-slate-800">{med.duration}</span>
+                              </span>
                             )}
                           </p>
                           {med.instructions && (
-                            <p className="text-[11px] text-slate-400 mt-0.5 italic">
+                            <p className="text-[11px] text-slate-400 mt-0.5">
                               Instructions: {med.instructions}
                             </p>
                           )}
@@ -905,10 +930,10 @@ export default function HealthCardPage() {
 
                       {med.prescribed_by && (
                         <div className="shrink-0 text-left sm:text-right">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                          <span className="text-[10px] uppercase font-semibold text-slate-400 block tracking-wider">
                             Prescribing Facility / Doctor
                           </span>
-                          <span className="text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 px-3 py-1 rounded-xl inline-block mt-0.5">
+                          <span className="text-xs font-medium text-slate-700 inline-block mt-0.5">
                             {med.prescribed_by}
                           </span>
                         </div>

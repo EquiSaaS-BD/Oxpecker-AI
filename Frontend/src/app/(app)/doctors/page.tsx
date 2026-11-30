@@ -455,27 +455,8 @@ export default function DoctorsPage() {
           return (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-[24px]">
-                {paginatedDoctors.map((doctor, index) => (
-                  <div key={doctor.id} className="relative flex flex-col">
-                    {currentPage === 1 && index < 2 && (
-                      <div className="mb-1.5 inline-flex items-center justify-between px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-black text-amber-800">
-                        <span className="inline-flex items-center gap-1">
-                          <Building2 size={12} /> Featured Clinic Partner
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLeadDoctor({ id: doctor.id, name: doctor.name, specialty: doctor.specialty });
-                            setLeadModalOpen(true);
-                          }}
-                          className="text-sky-700 hover:underline cursor-pointer"
-                        >
-                          কলব্যাক নিন
-                        </button>
-                      </div>
-                    )}
-                    <DoctorCard doctor={doctor} />
-                  </div>
+                {paginatedDoctors.map((doctor) => (
+                  <DoctorCard key={doctor.id} doctor={doctor} />
                 ))}
               </div>
 

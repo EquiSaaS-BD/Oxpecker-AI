@@ -50,6 +50,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
     // ── 1. Unauthenticated users ────────────────────────────────
     if (!isAuthenticated) {
+      if (typeof window !== "undefined" && (window as any).__OXPECKER_LOGGING_OUT__) {
+        return;
+      }
+
       if (isPublicPage) {
         lastRedirectRef.current = null;
         setIsAuthorized(true);
@@ -57,12 +61,16 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       }
 
       // Store intended destination so user returns here after login
-      // (the redirect will be sanitized against their role in AuthContext.login)
+      // (skip auth routes and shared /settings or /profile so logout never hijacks role landing)
       if (
         normalizedPath !== "/login" &&
         normalizedPath !== "/" &&
         !normalizedPath.startsWith("/register") &&
-        normalizedPath !== "/reset-password"
+        normalizedPath !== "/reset-password" &&
+        normalizedPath !== "/settings" &&
+        !normalizedPath.startsWith("/settings/") &&
+        normalizedPath !== "/profile" &&
+        !normalizedPath.startsWith("/profile/")
       ) {
         const fullUrl = typeof window !== "undefined"
           ? window.location.pathname + window.location.search

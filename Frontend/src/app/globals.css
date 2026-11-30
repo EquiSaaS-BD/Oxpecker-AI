@@ -3,9 +3,9 @@
 @plugin "@tailwindcss/typography";
 
 @theme {
-  --font-bengali: "Nirmala UI", "Noto Sans Bengali", "Vrinda", sans-serif;
-  --font-sans: "Inter", "Nirmala UI", "Noto Sans Bengali", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Nirmala UI", "Noto Sans Bengali", var(--font-sans), sans-serif;
+  --font-bengali: "Hind Siliguri", "Noto Sans Bengali", "Nirmala UI", sans-serif;
+  --font-sans: "Inter", "Hind Siliguri", "Noto Sans Bengali", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Hind Siliguri", "Noto Sans Bengali", var(--font-sans), sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   
   --color-primary: #0284c7; /* Clinical Sky Blue - Oxpecker Brand */

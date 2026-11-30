@@ -109,6 +109,15 @@ const redirectTests: RedirectTestCase[] = [
   { role: "patient",   storedUrl: "/login",                 expectedTarget: getRoleHomePath("patient"), description: "Patient, stored /login → DISCARDED (auth route) → patient home" },
   { role: "doctor",    storedUrl: "/register",              expectedTarget: "/doctor/dashboard",   description: "Doctor, stored /register → DISCARDED → /doctor/dashboard" },
   { role: "patient",   storedUrl: "/doctors/dr-khan",       expectedTarget: "/doctors/dr-khan",    description: "Patient, stored /doctors/dr-khan → allowed (public)" },
+  { role: "patient",   storedUrl: "/settings",              expectedTarget: getRoleHomePath("patient"), description: "Patient, stored /settings → DISCARDED → patient home" },
+  { role: "doctor",    storedUrl: "/settings",              expectedTarget: "/doctor/dashboard",   description: "Doctor, stored /settings → DISCARDED → /doctor/dashboard" },
+  { role: "hospital",  storedUrl: "/settings",              expectedTarget: "/hospital/dashboard", description: "Hospital, stored /settings → DISCARDED → /hospital/dashboard" },
+  { role: "assistant", storedUrl: "/settings",              expectedTarget: "/assistant",          description: "Assistant, stored /settings → DISCARDED → /assistant" },
+  { role: "admin",     storedUrl: "/settings",              expectedTarget: "/admin/dashboard",    description: "Admin, stored /settings → DISCARDED → /admin/dashboard" },
+  { role: "admin",     storedUrl: "/chat",                  expectedTarget: "/admin/dashboard",    description: "Admin, stored /chat → DISCARDED → /admin/dashboard" },
+  { role: "admin",     storedUrl: "/dashboard",             expectedTarget: "/admin/dashboard",    description: "Admin, stored /dashboard → DISCARDED → /admin/dashboard" },
+  { role: "admin",     storedUrl: "/admin/users",           expectedTarget: "/admin/users",        description: "Admin, stored /admin/users → allowed (own portal)" },
+  { role: "hospital",  storedUrl: "/hospital/dashboard/beds", expectedTarget: "/hospital/dashboard/beds", description: "Hospital, stored /hospital/dashboard/beds → allowed (own portal)" },
 ];
 
 // ═══════════════════════════════════════════════════════════════════

@@ -18,12 +18,22 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
       {
-        userAgent: ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'Applebot'],
-        allow: ['/', '/llms.txt', '/llms-full.txt', '/doctors', '/hospitals', '/medicines', '/about', '/contact'],
+        userAgent: ['GPTBot', 'OAI-SearchBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'Applebot'],
+        allow: [
+          '/',
+          '/llms.txt',
+          '/llms-full.txt',
+          '/business-model',
+          '/docs',
+          '/doctors',
+          '/hospitals',
+          '/medicines',
+          '/about',
+          '/contact',
+        ],
         disallow: ['/api/', '/admin/', '/doctor/dashboard/', '/hospital/dashboard/'],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
   };
 }
-

@@ -22,6 +22,14 @@ Oxpecker AI is Bangladesh's unified national digital health infrastructure conne
 4. Native Bengali Clinical AI Intelligence:
    Bilingual AI symptom analysis, computer vision prescription decoding, and DGDA medicine verification tailored for Bangladeshi patients and doctors.
 
+## Business Model & Partner Pricing
+- Patient Access: Permanently free (BDT 0) across all patient tools including HealthPass Digital ID, AI symptom triage, prescription scanner, and doctor search. Zero surcharge on patient bills.
+- Core Revenue Stream (10% Partner Commission): Hospitals, diagnostic labs, and specialist doctors pay a 10% referral commission per Oxpecker-referred patient payment, receiving qualified patient flow, HMS management software, clinical AI tools, and optional white-label portal licensing.
+- Optional Verified Blue Badge Subscription: Proposed BDT 499-999/month for doctors and custom institutional pricing for clinics/hospitals. Requires both active subscription and BMDC or facility verification; badges are never sold unverified.
+- Optional Visit & Click Ads (CPC/CPV): Geo-targeted (District/Upazila) and specialty-targeted search placement for verified partners with mandatory Sponsored / বিজ্ঞাপন transparency labels (proposed starter boost BDT 500-1,000/week).
+- Worldwide Architecture: Built on HL7 FHIR R4 and WHO ATC standards without single-country lock-in, enabling international replication through language localization and local partner onboarding.
+- Transparency Disclosure: Listed prices are proposed rates for validation. Current realized revenue is BDT 0, and the planned 90-day free pilot (20 clinics, 100 professionals) is an execution roadmap, not claimed traction.
+
 ## Clinical Safety & Medical Ethics Policy
 1. Non-Diagnostic Advisory Principle:
    Oxpecker AI operates strictly as an assistive medical triage and health education platform. It does not replace licensed medical consultations, physical examinations, or clinical diagnoses.
@@ -38,6 +46,9 @@ Oxpecker AI is Bangladesh's unified national digital health infrastructure conne
 
 ## Canonical Entity URIs & Endpoints
 - Canonical Web Root: https://oxpecker.equisaas-bd.com/
+- Business Model & Pricing: https://oxpecker.equisaas-bd.com/business-model
+- Business Model Documentation: https://oxpecker.equisaas-bd.com/docs/1-getting-started/2-business-model
+- Documentation Center: https://oxpecker.equisaas-bd.com/docs
 - Sitemap XML: https://oxpecker.equisaas-bd.com/sitemap.xml
 - Robots TXT: https://oxpecker.equisaas-bd.com/robots.txt
 - LLMs Text: https://oxpecker.equisaas-bd.com/llms.txt

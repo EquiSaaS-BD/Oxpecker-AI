@@ -41,6 +41,14 @@ export function PatientSidebar({ isOpen, onClose }: PatientSidebarProps) {
   
   const isActive = (href: string) => {
     if (href === "/dashboard") return pathname === href;
+    if (href === "/settings") {
+      return (
+        pathname === "/settings" ||
+        pathname.startsWith("/settings/") ||
+        pathname === "/profile" ||
+        pathname.startsWith("/patient/profile")
+      );
+    }
     return pathname.startsWith(href);
   };
 
@@ -112,28 +120,20 @@ export function PatientSidebar({ isOpen, onClose }: PatientSidebarProps) {
                 href={item.href}
                 onClick={() => onClose()}
                 className={`
-                  relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group
-                  ${active ? "text-sky-700" : "text-slate-600 hover:text-slate-900"}
+                  relative flex items-center justify-between px-3 py-2.5 rounded-[10px] text-sm transition-colors duration-150 group
+                  ${active ? "bg-[#ececec] text-[#0d0d0d] font-semibold" : "text-[#0d0d0d]/80 hover:bg-[#f2f2f2] hover:text-[#0d0d0d] font-medium"}
                 `}
               >
-                {active && (
-                  <motion.div 
-                    layoutId="patient-active-nav"
-                    className="absolute inset-0 bg-white rounded-xl shadow-sm border border-slate-200/60"
-                    initial={false}
-                    transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                  />
-                )}
                 <div className="flex items-center gap-3 relative z-10">
                   <Icon
                     size={18}
                     className={`transition-colors ${
-                      active ? "text-sky-600" : "text-slate-500 group-hover:text-slate-600"
+                      active ? "text-[#0d0d0d]" : "text-[#0d0d0d]/70 group-hover:text-[#0d0d0d]"
                     }`}
                   />
                   {item.label}
                 </div>
-                {active && <ChevronRight size={16} className="text-sky-400 relative z-10" />}
+                {active && <ChevronRight size={16} className="text-[#0d0d0d]/50 relative z-10" />}
               </Link>
             );
           })}

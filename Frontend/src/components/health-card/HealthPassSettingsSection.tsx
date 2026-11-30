@@ -318,108 +318,82 @@ export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props)
   };
 
   return (
-    <div id="activate-card" className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 md:p-8 shadow-sm">
+    <div id="activate-card" className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20 shrink-0">
-            <CreditCard size={24} />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-[10px] bg-slate-100 flex items-center justify-center text-slate-700 shrink-0">
+            <CreditCard size={18} />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-                HealthPass Card Activation & Verification
+              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
+                HealthPass Card &amp; Verification
               </h2>
               {isActivated ? (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                  <CheckCircle2 size={12} className="text-emerald-600" />
+                <span className="px-2 py-0.5 rounded-[8px] text-[11px] font-medium bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   Active
                 </span>
               ) : (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1 animate-pulse">
-                  <AlertTriangle size={12} className="text-amber-600" />
+                <span className="px-2 py-0.5 rounded-[8px] text-[11px] font-medium bg-slate-100 text-slate-600 inline-flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                   Inactive
                 </span>
               )}
             </div>
-            <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
-              National Digital Health Identity Card Activation & Emergency Verification
+            <p className="text-slate-500 text-xs mt-0.5">
+              Digital health identity card and emergency verification
             </p>
           </div>
         </div>
-
-        {isActivated && (
-          <div className="flex items-center gap-2">
-            <a
-              href="/health-card"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold transition-all border border-sky-200 shrink-0"
-            >
-              <span>View HealthPass</span>
-              <ArrowRight size={14} />
-            </a>
-          </div>
-        )}
       </div>
 
       {/* Body */}
-      <div className="pt-6 space-y-6">
+      <div className="pt-4 space-y-4">
         {isActivated ? (
           /* Active State Summary & In-Place Editing */
           <div className="space-y-4">
-            <div className="bg-gradient-to-br from-sky-50 via-white to-blue-50/50 rounded-2xl p-5 sm:p-6 border border-sky-200 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-xs">
-              <div className="space-y-2.5">
+            <div className="bg-slate-50/70 rounded-xl p-4 sm:p-5 border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono text-sky-700 font-extrabold tracking-widest uppercase">
-                    CARD IDENTIFIER
+                  <span className="text-[11px] font-mono text-slate-500 font-medium tracking-wider uppercase">
+                    Card Identifier
                   </span>
-                  <span className="text-emerald-700 text-xs font-bold flex items-center gap-1">
+                  <span className="text-emerald-700 text-[11px] font-medium inline-flex items-center gap-1">
                     <CheckCircle2 size={12} />
-                    Verified & Active
+                    Verified
                   </span>
                 </div>
-                <p className="text-xl sm:text-2xl font-mono font-black tracking-wider text-slate-900 break-all">
+                <p className="text-lg sm:text-xl font-mono font-semibold tracking-wider text-slate-900 break-all">
                   {cardNumber}
                 </p>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-slate-600 pt-1">
-                  <span>Name: <strong className="text-slate-900">{effectiveName}</strong></span>
-                  <span className="text-slate-300">•</span>
-                  <span className="flex items-center gap-1">Blood: <strong className="text-rose-600 font-bold">{effectiveBlood}</strong></span>
-                  <span className="text-slate-300">•</span>
-                  <span>Location: <strong className="text-sky-700">{selectedZila} ({postCode})</strong></span>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 pt-0.5">
+                  <span><strong className="text-slate-800 font-medium">{effectiveName}</strong></span>
+                  <span className="text-slate-300">·</span>
+                  <span>Blood: <strong className="text-slate-800 font-medium">{effectiveBlood}</strong></span>
+                  <span className="text-slate-300">·</span>
+                  <span>{selectedZila} ({postCode})</span>
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0 w-full md:w-auto">
-                <div className="flex items-center gap-2 w-full">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingCard(!isEditingCard)}
-                    className="flex-1 sm:flex-none px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
-                  >
-                    <Edit3 size={14} className="text-sky-600" />
-                    <span>{isEditingCard ? "Close Editor" : "Edit Card Details"}</span>
-                  </button>
-
-                  <a
-                    href="/health-card"
-                    className="flex-1 sm:flex-none px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-sky-600/20"
-                  >
-                    <span>View HealthPass</span>
-                    <ArrowRight size={14} />
-                  </a>
-                </div>
-
+              <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
                 <button
                   type="button"
-                  onClick={() => {
-                    setHealthPassActivated(patientId, false);
-                    setIsActivated(false);
-                    toast.info("HealthPass deactivated. Activation banner enabled.");
-                  }}
-                  className="text-xs text-slate-400 hover:text-rose-600 transition-colors py-1 cursor-pointer text-center md:text-right"
+                  onClick={() => setIsEditingCard(!isEditingCard)}
+                  className="flex-1 md:flex-none px-3.5 h-9 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-medium rounded-[10px] text-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  Deactivate for testing
+                  <Edit3 size={13} className="text-slate-500" />
+                  <span>{isEditingCard ? "Close" : "Edit Details"}</span>
                 </button>
+
+                <a
+                  href="/health-card"
+                  className="flex-1 md:flex-none px-4 h-9 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-[10px] text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <span>View HealthPass</span>
+                  <ArrowRight size={13} />
+                </a>
               </div>
             </div>
 

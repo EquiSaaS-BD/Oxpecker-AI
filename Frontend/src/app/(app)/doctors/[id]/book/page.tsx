@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowLeft, MapPin, Calendar, Clock, CheckCircle2, Building2 } from "lucide-react";
 import { mockDoctors, DoctorProfile } from "@/lib/mockData";
+import { findDoctorBySlugOrId, getDoctorSlug } from "@/lib/doctor-slug";
 
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -60,10 +61,17 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
 
   useEffect(() => {
     const rawId = resolvedParams.id;
-    const doc = mockDoctors.find(function(d) { return d.id === rawId || d.id === ("doc-" + rawId) || d.id.replace("doc-", "") === rawId; });
+    const doc = findDoctorBySlugOrId(mockDoctors, rawId);
     // SAFETY: never substitute another doctor's profile for an unknown ID.
-    if (doc) setDoctor(doc);
-    else setDoctorNotFound(true);
+    if (doc) {
+      setDoctor(doc);
+      const canonicalSlug = getDoctorSlug(doc);
+      if (rawId !== canonicalSlug && typeof window !== "undefined") {
+        window.history.replaceState(null, "", `/doctors/${canonicalSlug}/book${window.location.search}`);
+      }
+    } else {
+      setDoctorNotFound(true);
+    }
   }, [resolvedParams.id]);
 
   if (doctorNotFound) {

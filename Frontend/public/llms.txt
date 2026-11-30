@@ -13,6 +13,13 @@ Oxpecker AI (https://oxpecker.equisaas-bd.com) is a unified national digital hea
 - Medicine Intelligence Directory: Direct linkage with the Directorate General of Drug Administration (DGDA) database for registered indications, pricing, and safety warnings.
 - Doctor Chamber & Booking Engine: Searchable directory of BMDC-certified specialist doctors with live chamber queues.
 
+## Business Model & Partner Pricing
+- Patient Cost: BDT 0 forever across all patient-facing features (HealthPass ID, AI triage, prescription OCR, directory search).
+- Primary Partner Stream: 10% referral commission on Oxpecker-referred payments from hospitals, diagnostic labs, and doctors (bundling patient flow, HMS software, clinical AI, and white-label licensing).
+- Optional Verified Blue Badge Subscription: Proposed BDT 499-999/month for doctors (custom tier for clinics/hospitals), strictly requiring verified BMDC registration or facility license.
+- Optional Visit & Click Ads (CPC/CPV): Geo (District/Upazila) and specialty-targeted search placement for verified partners with mandatory Sponsored / বিজ্ঞাপন labels (proposed BDT 500-1,000/week boost).
+- Stage Disclosure: All pricing is proposed and subject to pilot market validation. Current realized revenue is BDT 0; the 90-day pilot (20 clinics, 100 professionals) is an execution plan.
+
 ## Engineering & Architecture
 - Frontend: Next.js 15, React 19, TypeScript, Tailwind CSS.
 - Backend & Database: Supabase PostgreSQL (Postgres 17), Row Level Security, Edge Serverless Functions.
@@ -22,6 +29,9 @@ Oxpecker AI (https://oxpecker.equisaas-bd.com) is a unified national digital hea
 ## Key Public Routes
 - Homepage: https://oxpecker.equisaas-bd.com/
 - AI Health Chat: https://oxpecker.equisaas-bd.com/chat
+- Business Model & Pricing: https://oxpecker.equisaas-bd.com/business-model
+- Business Model Documentation: https://oxpecker.equisaas-bd.com/docs/1-getting-started/2-business-model
+- Documentation Hub: https://oxpecker.equisaas-bd.com/docs
 - Specialist Doctors: https://oxpecker.equisaas-bd.com/doctors
 - Medicine Guide: https://oxpecker.equisaas-bd.com/medicines
 - Hospital Directory: https://oxpecker.equisaas-bd.com/hospitals

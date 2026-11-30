@@ -1,4 +1,5 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getDocBySlug, getDocSlugs, getPrevNextDocs } from '@/lib/docs';
 import { MdxRenderer } from '@/components/docs/MdxRenderer';
@@ -7,11 +8,47 @@ import { ArrowRight, ChevronRight, BookOpen } from 'lucide-react';
 import Link from 'next/link';
 import { FadeInStagger, FadeIn, TiltBox } from '@/components/docs/DocsAnimator';
 
+const SITE_URL = 'https://oxpecker.equisaas-bd.com';
+
 export function generateStaticParams() {
   const slugs = getDocSlugs();
   return slugs.map((slug) => ({
     slug: slug.split('/'),
   }));
+}
+
+export async function generateMetadata(props: { params: Promise<{ slug: string[] }> }): Promise<Metadata> {
+  const params = await props.params;
+  const doc = getDocBySlug(params.slug);
+
+  if (!doc) {
+    return {
+      title: 'Documentation Not Found | Oxpecker AI',
+    };
+  }
+
+  const canonical = `${SITE_URL}/docs/${doc.slug}`;
+  const description = doc.description || `${doc.title} documentation for Oxpecker AI.`;
+
+  return {
+    title: `${doc.title} | Oxpecker AI Docs`,
+    description,
+    alternates: {
+      canonical,
+    },
+    openGraph: {
+      title: `${doc.title} | Oxpecker AI Docs`,
+      description,
+      url: canonical,
+      siteName: 'Oxpecker AI',
+      type: 'article',
+    },
+    twitter: {
+      card: 'summary',
+      title: `${doc.title} | Oxpecker AI Docs`,
+      description,
+    },
+  };
 }
 
 export default async function DocPage(props: { params: Promise<{ slug: string[] }> }) {
@@ -29,8 +66,38 @@ export default async function DocPage(props: { params: Promise<{ slug: string[] 
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
 
+  const docUrl = `${SITE_URL}/docs/${doc.slug}`;
+  const docJsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'TechArticle',
+        headline: doc.title,
+        description: doc.description || `${doc.title} documentation for Oxpecker AI.`,
+        url: docUrl,
+        publisher: {
+          '@type': 'Organization',
+          name: 'Oxpecker AI',
+          url: SITE_URL,
+        },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Docs', item: `${SITE_URL}/docs` },
+          { '@type': 'ListItem', position: 2, name: categoryName, item: docUrl },
+          { '@type': 'ListItem', position: 3, name: doc.title, item: docUrl },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="flex w-full">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(docJsonLd) }}
+      />
       <div className="flex-1 min-w-0 max-w-4xl mx-auto">
         <FadeInStagger>
           {/* Breadcrumb */}

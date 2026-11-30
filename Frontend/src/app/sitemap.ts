@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next';
+import { getDocSlugs } from '@/lib/docs';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = 'https://oxpecker.equisaas-bd.com';
@@ -10,6 +11,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: '/doctors', priority: 0.9, changeFrequency: 'daily' },
     { url: '/hospitals', priority: 0.9, changeFrequency: 'daily' },
     { url: '/medicines', priority: 0.85, changeFrequency: 'weekly' },
+    { url: '/business-model', priority: 0.85, changeFrequency: 'monthly' },
+    { url: '/docs', priority: 0.8, changeFrequency: 'weekly' },
     { url: '/about', priority: 0.8, changeFrequency: 'monthly' },
     { url: '/contact', priority: 0.75, changeFrequency: 'monthly' },
     { url: '/privacy', priority: 0.5, changeFrequency: 'monthly' },
@@ -22,11 +25,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: '/register', priority: 0.7, changeFrequency: 'monthly' },
   ];
 
-  return primaryRoutes.map((route) => ({
+  const docRoutes: { url: string; priority: number; changeFrequency: 'monthly' }[] = getDocSlugs().map((slug) => ({
+    url: `/docs/${slug}`,
+    priority: 0.75,
+    changeFrequency: 'monthly',
+  }));
+
+  return [...primaryRoutes, ...docRoutes].map((route) => ({
     url: `${baseUrl}${route.url}`,
     lastModified: currentDate,
     changeFrequency: route.changeFrequency,
     priority: route.priority,
   }));
 }
-

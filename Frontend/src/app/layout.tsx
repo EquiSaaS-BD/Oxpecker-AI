@@ -146,7 +146,21 @@ export default function RootLayout({
         <HackathonProvider>
           <LanguageProvider>
           <AuthProvider>
-            <Toaster position="top-right" richColors closeButton />
+            <Toaster
+              position="top-right"
+              toastOptions={{
+                style: {
+                  background: "#ffffff",
+                  color: "#0f172a",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "10px",
+                  boxShadow: "0 10px 30px -10px rgba(15, 23, 42, 0.14)",
+                  fontSize: "13px",
+                  fontWeight: 500,
+                  padding: "12px 14px",
+                },
+              }}
+            />
             <BuildathonBanner />
               {children}
           </AuthProvider>

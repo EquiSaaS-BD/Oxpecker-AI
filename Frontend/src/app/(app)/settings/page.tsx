@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import Image from "next/image";
 import { ImageUploadCropper } from "@/components/shared/ImageUploadCropper";
 import { apiGetProfile, apiUpdateProfile, compressAndResizeImage } from "@/lib/api";
-import { MedicalLoader } from "@/components/shared/MedicalLoader";
 import { HealthPassSettingsSection } from "@/components/health-card/HealthPassSettingsSection";
 import { LocationAutocompleteInput } from "@/components/shared/LocationAutocompleteInput";
 import { getPersistedUserAvatar, saveUserAvatarEverywhere } from "@/lib/profile-media";
@@ -18,19 +17,20 @@ export default function SettingsPage() {
   const { user, logout, updateUser } = useAuth();
   const router = useRouter();
 
-  // Profile State
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [dob, setDob] = useState("");
-  const [gender, setGender] = useState("");
-  const [bloodGroup, setBloodGroup] = useState("");
+  // Profile State (initialized immediately from AuthContext for zero-delay render)
+  const [name, setName] = useState(user?.name || "");
+  const [email, setEmail] = useState(user?.email || "");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [address, setAddress] = useState(user?.address || "");
+  const [dob, setDob] = useState(user?.date_of_birth || "");
+  const [gender, setGender] = useState(user?.gender || "");
+  const [bloodGroup, setBloodGroup] = useState(user?.blood_group || "");
   const [nid, setNid] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
   
-  const [profileImage, setProfileImage] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [profileImage, setProfileImage] = useState<string | null>(
+    () => user?.image || getPersistedUserAvatar(user?.id, user?.email)
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   // Edit Mode & Custom Dropdowns State
@@ -46,34 +46,43 @@ export default function SettingsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadProfileData = useCallback(async () => {
-    setIsLoading(true);
+    // Hydrate immediately from current user so there is never a blocking loader
+    if (user) {
+      setName((prev) => prev || user.name || "");
+      setEmail((prev) => prev || user.email || "");
+      setPhone((prev) => prev || user.phone || "");
+      setDob((prev) => prev || user.date_of_birth || "");
+      setGender((prev) => prev || user.gender || "");
+      setBloodGroup((prev) => prev || user.blood_group || "");
+      setAddress((prev) => prev || user.address || "");
+      const localImg = user.image || getPersistedUserAvatar(user.id, user.email);
+      if (localImg) setProfileImage((prev) => prev || localImg);
+    }
     try {
       const res = await apiGetProfile();
       const prof = res?.data?.profile || {};
-      setName(prof.name || user?.name || "");
-      setEmail(prof.email || user?.email || "");
-      setPhone(prof.phone || user?.phone || "");
-      setDob(prof.date_of_birth || prof.dob || user?.date_of_birth || "");
-      setGender(prof.gender || user?.gender || "");
-      setBloodGroup(prof.blood_group || prof.bloodGroup || user?.blood_group || "");
-      setAddress(prof.address || user?.address || "");
-      setNid(prof.nid || "");
-      setEmergencyContact(prof.emergency_contact || prof.emergencyContact || "");
+      if (prof.name) setName(prof.name);
+      if (prof.email) setEmail(prof.email);
+      if (prof.phone) setPhone(prof.phone);
+      if (prof.date_of_birth || prof.dob) setDob(prof.date_of_birth || prof.dob);
+      if (prof.gender) setGender(prof.gender);
+      if (prof.blood_group || prof.bloodGroup) setBloodGroup(prof.blood_group || prof.bloodGroup);
+      if (prof.address) setAddress(prof.address);
+      if (prof.nid) setNid(prof.nid);
+      if (prof.emergency_contact || prof.emergencyContact) {
+        setEmergencyContact(prof.emergency_contact || prof.emergencyContact);
+      }
       const resolvedImage = prof.image || user?.image || getPersistedUserAvatar(user?.id, user?.email);
       if (resolvedImage) setProfileImage(resolvedImage);
     } catch {
-      toast.error("Failed to load profile data.");
-    } finally {
-      setIsLoading(false);
+      // Keep AuthContext-hydrated fields silently without blocking UI
     }
   }, [user]);
 
-  // Load User Data from Supabase
+  // Silent background sync with profile API
   useEffect(() => {
     if (user) {
-      loadProfileData();
-    } else {
-      setIsLoading(false);
+      void loadProfileData();
     }
   }, [user, loadProfileData]);
 
@@ -211,14 +220,6 @@ export default function SettingsPage() {
     setExpandedSection(prev => prev === section ? null : section);
   };
 
-  if (isLoading) {
-    return (
-      <div className="h-full flex items-center justify-center p-12">
-        <MedicalLoader text="Loading Profile" />
-      </div>
-    );
-  }
-
   if (!user) {
     return (
       <div className="h-full flex items-center justify-center bg-white p-6">
@@ -228,21 +229,24 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F8FAFC] p-4 md:p-8">
-      <div className="max-w-[760px] mx-auto space-y-6 pb-16">
-        <h1 className="text-[26px] font-bold text-slate-900 tracking-tight">Profile & Account Settings</h1>
+    <div className="h-full overflow-y-auto bg-[#FAFAFA] p-4 md:p-8">
+      <div className="max-w-[720px] mx-auto space-y-5 pb-16">
+        <div className="pb-1">
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Settings</h1>
+          <p className="text-xs text-slate-500 mt-0.5">Manage your profile, health card details, and account preferences.</p>
+        </div>
 
-        {/* PROFILE COMPLETION CARD */}
-        <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs flex flex-col sm:flex-row items-center gap-6">
+        {/* PROFILE SUMMARY CARD — Flat Minimalist */}
+        <div className="bg-white border border-slate-200/80 rounded-xl p-5 flex flex-col sm:flex-row items-center gap-5">
           <div className="relative group shrink-0">
-            <div className="relative w-24 h-24 rounded-full bg-white text-slate-900 flex items-center justify-center text-2xl font-bold overflow-hidden border-2 border-white ring-2 ring-slate-200">
+            <div className="relative w-16 h-16 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center text-lg font-semibold overflow-hidden border border-slate-200">
               {profileImage ? (
-                <Image src={profileImage} alt="Profile" fill sizes="96px" className="object-cover" />
+                <Image src={profileImage} alt="Profile" fill sizes="64px" className="object-cover" />
               ) : (
                 <span>{(name || "U").charAt(0).toUpperCase()}</span>
               )}
             </div>
-            <ImageUploadCropper 
+            <ImageUploadCropper
               onUpload={async (base64) => {
                 setProfileImage(base64);
                 saveUserAvatarEverywhere({
@@ -259,46 +263,47 @@ export default function SettingsPage() {
                   name: name || user?.name,
                   image: base64,
                 }).catch(() => {});
-                toast.success("Profile photo saved & synced to your Header and Health Card!");
+                toast.success("Profile photo updated.");
               }}
               buttonText=""
-              icon={<Camera size={22} />}
-              className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white cursor-pointer"
+              icon={<Camera size={18} />}
+              className="absolute inset-0 bg-black/45 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white cursor-pointer"
             />
           </div>
 
           <div className="flex-1 w-full text-center sm:text-left">
-            <div className="flex items-center justify-center sm:justify-between mb-2">
-              <h2 className="text-lg font-bold text-slate-900">{name || "User Profile"}</h2>
-              <span className="text-xs font-bold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
-                {completionPercentage}% Complete
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">{name || "User Profile"}</h2>
+                <p className="text-xs text-slate-500">{email} · <span className="capitalize">{user.role}</span></p>
+              </div>
+              <span className="text-xs font-medium text-slate-500 tabular-nums">
+                {completionPercentage}% complete
               </span>
             </div>
-            {/* Enhanced High-Contrast Progress Bar */}
-            <div className="w-full bg-slate-100 border border-slate-200/90 h-3 rounded-full overflow-hidden mb-2 p-[2px] shadow-inner">
-              <div 
-                className="bg-gradient-to-r from-sky-500 via-teal-500 to-emerald-500 h-full rounded-full transition-all duration-700 shadow-xs" 
-                style={{ width: `${Math.max(completionPercentage, 5)}%` }} 
+            <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+              <div
+                className="bg-slate-900 h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.max(completionPercentage, 5)}%` }}
               />
             </div>
-            <p className="text-xs text-slate-500">{email} • {user.role?.toUpperCase()}</p>
           </div>
         </div>
 
         {/* PERSONAL DETAILS FORM */}
-        <form onSubmit={handleSaveProfile} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <User size={18} className="text-sky-600" /> Personal Details
+        <form onSubmit={handleSaveProfile} className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <User size={16} className="text-slate-500" /> Personal Information
             </h2>
             {!isEditing ? (
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold border border-sky-200 transition-colors shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-medium transition-colors cursor-pointer"
               >
-                <Pencil size={13} />
-                Edit Profile
+                <Pencil size={12} />
+                Edit
               </button>
             ) : (
               <button
@@ -309,9 +314,9 @@ export default function SettingsPage() {
                   setIsBloodGroupOpen(false);
                   loadProfileData();
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
               >
-                <X size={13} />
+                <X size={12} />
                 Cancel
               </button>
             )}
@@ -319,71 +324,68 @@ export default function SettingsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Full Name</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">Full Name</label>
               <input
                 type="text"
                 required
                 disabled={!isEditing}
                 value={name}
                 onChange={e => setName(e.target.value)}
-                className={`w-full h-11 px-4 border rounded-xl text-sm transition-all duration-150 ${
+                className={`w-full h-10 px-3.5 border rounded-[10px] text-sm transition-colors ${
                   !isEditing
-                    ? "bg-slate-50/80 border-slate-200 text-slate-700 cursor-not-allowed select-none"
-                    : "bg-white border-slate-200 text-slate-900 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
+                    ? "bg-slate-50 border-slate-200/80 text-slate-700 cursor-not-allowed select-none"
+                    : "bg-white border-slate-300 text-slate-900 focus:outline-none focus:border-slate-900"
                 }`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Email Address</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">Email Address</label>
               <input
                 type="email"
                 disabled
                 value={email}
-                className="w-full h-11 px-4 border border-slate-100 rounded-xl text-sm bg-slate-50 text-slate-500 cursor-not-allowed"
+                className="w-full h-10 px-3.5 border border-slate-200/70 rounded-[10px] text-sm bg-slate-50 text-slate-500 cursor-not-allowed"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Phone / Mobile Number</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">Phone Number</label>
               <input
                 type="tel"
                 disabled={!isEditing}
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
-                className={`w-full h-11 px-4 border rounded-xl text-sm transition-all duration-150 ${
+                className={`w-full h-10 px-3.5 border rounded-[10px] text-sm transition-colors ${
                   !isEditing
-                    ? "bg-slate-50/80 border-slate-200 text-slate-700 cursor-not-allowed select-none"
-                    : "bg-white border-slate-200 text-slate-900 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
+                    ? "bg-slate-50 border-slate-200/80 text-slate-700 cursor-not-allowed select-none"
+                    : "bg-white border-slate-300 text-slate-900 focus:outline-none focus:border-slate-900"
                 }`}
                 placeholder="+880 1700-000000"
               />
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-slate-700">Date of Birth</label>
-                <span className="text-[10px] text-slate-400 font-normal">Type freely or pick</span>
-              </div>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">Date of Birth</label>
               <div className="relative flex items-center">
                 <input
                   type="text"
                   disabled={!isEditing}
                   value={dob}
                   onChange={e => setDob(e.target.value)}
-                  placeholder="e.g. 1995-03-15 or 15/03/1995"
-                  className={`w-full h-11 pl-4 pr-11 border rounded-xl text-sm transition-all duration-150 ${
+                  placeholder="YYYY-MM-DD"
+                  className={`w-full h-10 pl-3.5 pr-10 border rounded-[10px] text-sm transition-colors ${
                     !isEditing
-                      ? "bg-slate-50/80 border-slate-200 text-slate-700 cursor-not-allowed select-none"
-                      : "bg-white border-slate-200 text-slate-900 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10 placeholder:text-slate-400 font-medium"
+                      ? "bg-slate-50 border-slate-200/80 text-slate-700 cursor-not-allowed select-none"
+                      : "bg-white border-slate-300 text-slate-900 focus:outline-none focus:border-slate-900 placeholder:text-slate-400"
                   }`}
                 />
                 {isEditing && (
                   <label
-                    className="absolute right-2.5 p-1.5 text-slate-400 hover:text-sky-600 cursor-pointer rounded-lg hover:bg-slate-100 transition-colors"
-                    title="Open calendar picker"
+                    className="absolute right-2 p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer rounded-md hover:bg-slate-100 transition-colors"
+                    title="Pick date"
                   >
-                    <Calendar size={16} />
+                    <Calendar size={15} />
                     <input
                       type="date"
                       className="sr-only"
@@ -396,135 +398,106 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {/* Custom Gender Dropdown Pop-up */}
+            {/* Minimalist Gender Dropdown */}
             <div className="relative" ref={genderDropdownRef}>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Gender</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">Gender</label>
               <button
                 type="button"
                 disabled={!isEditing}
                 onClick={() => isEditing && setIsGenderOpen(!isGenderOpen)}
-                className={`w-full h-11 px-4 border rounded-xl text-sm flex items-center justify-between transition-all duration-150 ${
+                className={`w-full h-10 px-3.5 border rounded-[10px] text-sm flex items-center justify-between transition-colors ${
                   !isEditing
-                    ? "bg-slate-50/80 border-slate-200 text-slate-700 cursor-not-allowed select-none"
+                    ? "bg-slate-50 border-slate-200/80 text-slate-700 cursor-not-allowed select-none"
                     : isGenderOpen
-                    ? "bg-white border-sky-500 ring-4 ring-sky-500/10 shadow-xs cursor-pointer text-slate-900"
-                    : "bg-white border-slate-200 hover:border-slate-300 shadow-xs cursor-pointer text-slate-900"
+                    ? "bg-white border-slate-900 cursor-pointer text-slate-900"
+                    : "bg-white border-slate-300 hover:border-slate-400 cursor-pointer text-slate-900"
                 }`}
               >
-                <span className={gender ? "font-semibold text-slate-900" : "text-slate-400 font-normal"}>
-                  {gender ? (
-                    <span className="flex items-center gap-2">
-                      <span className={`w-2.5 h-2.5 rounded-full ${
-                        gender === "Male" ? "bg-sky-500" : gender === "Female" ? "bg-rose-500" : "bg-purple-500"
-                      }`} />
-                      {gender}
-                    </span>
-                  ) : (
-                    "Select Gender..."
-                  )}
+                <span className={gender ? "text-slate-900" : "text-slate-400"}>
+                  {gender || "Select gender"}
                 </span>
-                <ChevronDown 
-                  size={16} 
-                  className={`text-slate-400 transition-transform duration-200 ${isGenderOpen ? "rotate-180 text-sky-600" : ""}`} 
+                <ChevronDown
+                  size={15}
+                  className={`text-slate-400 transition-transform ${isGenderOpen ? "rotate-180 text-slate-700" : ""}`}
                 />
               </button>
 
               <AnimatePresence>
                 {isEditing && isGenderOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                    transition={{ duration: 0.15, ease: "easeOut" }}
-                    className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-[0_16px_36px_rgba(0,0,0,0.12)] z-50 overflow-hidden"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.12 }}
+                    className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-[10px] p-1 shadow-md z-50"
                   >
-                    <div className="space-y-0.5">
-                      {[
-                        { label: "Male", desc: "Male biological gender", color: "bg-sky-100 text-sky-700" },
-                        { label: "Female", desc: "Female biological gender", color: "bg-rose-100 text-rose-700" },
-                        { label: "Other", desc: "Non-binary / Other", color: "bg-purple-100 text-purple-700" },
-                      ].map((item) => {
-                        const isSelected = gender === item.label;
-                        return (
-                          <button
-                            key={item.label}
-                            type="button"
-                            onClick={() => {
-                              setGender(item.label);
-                              setIsGenderOpen(false);
-                            }}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all duration-150 cursor-pointer ${
-                              isSelected
-                                ? "bg-sky-50 text-sky-900 font-bold border border-sky-100"
-                                : "hover:bg-slate-50 text-slate-700 hover:text-slate-900 font-medium"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5">
-                              <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ${item.color}`}>
-                                {item.label.charAt(0)}
-                              </div>
-                              <div>
-                                <p className="text-sm font-semibold">{item.label}</p>
-                                <p className="text-[11px] text-slate-400 font-normal">{item.desc}</p>
-                              </div>
-                            </div>
-                            {isSelected && <Check size={16} className="text-sky-600" />}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {["Male", "Female", "Other"].map((item) => {
+                      const isSelected = gender === item;
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => {
+                            setGender(item);
+                            setIsGenderOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-sm transition-colors cursor-pointer ${
+                            isSelected
+                              ? "bg-[#ececec] text-slate-900 font-medium"
+                              : "hover:bg-[#f2f2f2] text-slate-700"
+                          }`}
+                        >
+                          <span>{item}</span>
+                          {isSelected && <Check size={14} className="text-slate-900" />}
+                        </button>
+                      );
+                    })}
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
 
-            {/* Custom Blood Group Dropdown Pop-up */}
+            {/* Minimalist Blood Group Dropdown */}
             <div className="relative" ref={bloodDropdownRef}>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Blood Group</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">Blood Group</label>
               <button
                 type="button"
                 disabled={!isEditing}
                 onClick={() => isEditing && setIsBloodGroupOpen(!isBloodGroupOpen)}
-                className={`w-full h-11 px-4 border rounded-xl text-sm flex items-center justify-between transition-all duration-150 ${
+                className={`w-full h-10 px-3.5 border rounded-[10px] text-sm flex items-center justify-between transition-colors ${
                   !isEditing
-                    ? "bg-slate-50/80 border-slate-200 text-slate-700 cursor-not-allowed select-none"
+                    ? "bg-slate-50 border-slate-200/80 text-slate-700 cursor-not-allowed select-none"
                     : isBloodGroupOpen
-                    ? "bg-white border-sky-500 ring-4 ring-sky-500/10 shadow-xs cursor-pointer text-slate-900"
-                    : "bg-white border-slate-200 hover:border-slate-300 shadow-xs cursor-pointer text-slate-900"
+                    ? "bg-white border-slate-900 cursor-pointer text-slate-900"
+                    : "bg-white border-slate-300 hover:border-slate-400 cursor-pointer text-slate-900"
                 }`}
               >
-                <span className={bloodGroup ? "font-semibold text-slate-900" : "text-slate-400 font-normal"}>
+                <span className={bloodGroup ? "text-slate-900 font-medium inline-flex items-center gap-1.5" : "text-slate-400"}>
                   {bloodGroup ? (
-                    <span className="flex items-center gap-2">
-                      <span className="w-5 h-5 rounded-md bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-xs font-bold">
-                        <Droplet size={11} className="fill-rose-500 text-rose-500" />
-                      </span>
-                      <span className="font-bold text-rose-950">{bloodGroup}</span>
-                    </span>
+                    <>
+                      <Droplet size={13} className="text-rose-500" />
+                      <span>{bloodGroup}</span>
+                    </>
                   ) : (
-                    "Select Blood Group..."
+                    "Select blood group"
                   )}
                 </span>
-                <ChevronDown 
-                  size={16} 
-                  className={`text-slate-400 transition-transform duration-200 ${isBloodGroupOpen ? "rotate-180 text-sky-600" : ""}`} 
+                <ChevronDown
+                  size={15}
+                  className={`text-slate-400 transition-transform ${isBloodGroupOpen ? "rotate-180 text-slate-700" : ""}`}
                 />
               </button>
 
               <AnimatePresence>
                 {isEditing && isBloodGroupOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                    transition={{ duration: 0.15, ease: "easeOut" }}
-                    className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-2xl p-2.5 shadow-[0_16px_36px_rgba(0,0,0,0.12)] z-50 overflow-hidden"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.12 }}
+                    className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-[10px] p-2 shadow-md z-50"
                   >
-                    <div className="px-2 py-1 mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
-                      <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Select Blood Type</span>
-                      <Droplet size={13} className="text-rose-500 fill-rose-500" />
-                    </div>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-4 gap-1">
                       {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((bg) => {
                         const isSelected = bloodGroup === bg;
                         return (
@@ -535,13 +508,13 @@ export default function SettingsPage() {
                               setBloodGroup(bg);
                               setIsBloodGroupOpen(false);
                             }}
-                            className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border transition-all duration-150 cursor-pointer ${
+                            className={`py-2 px-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                               isSelected
-                                ? "bg-rose-50 text-rose-700 font-extrabold border-rose-300 shadow-xs scale-[1.02]"
-                                : "bg-slate-50/60 hover:bg-slate-100 text-slate-700 hover:text-slate-900 border-slate-200/80 font-bold"
+                                ? "bg-slate-900 text-white"
+                                : "bg-slate-50 hover:bg-[#ececec] text-slate-700"
                             }`}
                           >
-                            <span className="text-sm">{bg}</span>
+                            {bg}
                           </button>
                         );
                       })}
@@ -552,14 +525,9 @@ export default function SettingsPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Full Residential Address
-                </label>
-                <span className="text-[11px] text-sky-600 font-medium">
-                  Google Maps & Bangladesh Geo Autocomplete (EN / বাংলা)
-                </span>
-              </div>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                Residential Address
+              </label>
               <LocationAutocompleteInput
                 value={address}
                 onChange={setAddress}
@@ -583,13 +551,13 @@ export default function SettingsPage() {
                     localStorage.setItem(`hp_location_${user.id}`, JSON.stringify(updatedLoc));
                   }
                 }}
-                placeholder="Type house/road, area, upazila and district in English or বাংলা..."
+                placeholder="House, road, area, district..."
               />
             </div>
           </div>
 
-          {isEditing ? (
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+          {isEditing && (
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -598,73 +566,71 @@ export default function SettingsPage() {
                   setIsBloodGroupOpen(false);
                   loadProfileData();
                 }}
-                className="px-5 h-11 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-all text-sm cursor-pointer"
+                className="px-4 h-9 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-[10px] transition-colors text-xs cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex items-center gap-2 px-6 h-11 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl transition-all shadow-md shadow-sky-600/20 text-sm disabled:opacity-70 cursor-pointer"
+                className="flex items-center gap-1.5 px-4 h-9 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-[10px] transition-colors text-xs disabled:opacity-60 cursor-pointer"
               >
                 {isSaving ? (
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
-                  <Save size={16} />
+                  <Save size={14} />
                 )}
                 Save Changes
               </button>
             </div>
-          ) : (
-            <div className="pt-1 flex items-center justify-between text-xs text-slate-400">
-              <span>Click "Edit Profile" above to update your personal information.</span>
-            </div>
           )}
         </form>
 
-        {/* HealthPass Medical ID Card Activation & Verification Section */}
-        <HealthPassSettingsSection
-          userData={{
-            id: user?.id,
-            name,
-            bloodGroup,
-            blood_group: bloodGroup,
-            dob,
-            gender,
-            phone,
-            image: profileImage || undefined,
-            nid,
-            emergency_contact: emergencyContact,
-            address,
-          }}
-          onProfileUpdated={loadProfileData}
-        />
+        {/* HealthPass Medical ID Card Activation & Verification Section (Patient-only) */}
+        {(!user?.role || user.role === "patient") && (
+          <HealthPassSettingsSection
+            userData={{
+              id: user?.id,
+              name,
+              bloodGroup,
+              blood_group: bloodGroup,
+              dob,
+              gender,
+              phone,
+              image: profileImage || undefined,
+              nid,
+              emergency_contact: emergencyContact,
+              address,
+            }}
+            onProfileUpdated={loadProfileData}
+          />
+        )}
 
-        {/* EXPANDABLE SECTIONS (Security & Notifications) */}
-        <div className="space-y-3">
-          {/* Security Section */}
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        {/* ACCOUNT & PREFERENCES — Grouped Flat Card */}
+        <div className="bg-white border border-slate-200/80 rounded-xl divide-y divide-slate-100 overflow-hidden">
+          <div>
             <button
+              type="button"
               onClick={() => toggleSection('security')}
-              className="w-full px-6 py-4 flex items-center justify-between hover:bg-slate-50 transition-colors text-left"
+              className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left cursor-pointer"
             >
               <div className="flex items-center gap-3">
-                <Shield size={18} className="text-slate-700" />
+                <Shield size={16} className="text-slate-500" />
                 <div>
-                  <span className="font-bold text-sm text-slate-900 block">Account Security</span>
-                  <span className="text-xs text-slate-500">Password management and 2FA authentication</span>
+                  <span className="font-medium text-sm text-slate-900 block">Account Security</span>
+                  <span className="text-xs text-slate-500">Password management and account protection</span>
                 </div>
               </div>
-              {expandedSection === 'security' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              {expandedSection === 'security' ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
             </button>
 
             {expandedSection === 'security' && (
-              <div className="p-6 border-t border-slate-100 bg-slate-50/50 space-y-4">
-                <p className="text-xs text-slate-600">Password reset and authentication security settings.</p>
+              <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-4">
+                <p className="text-xs text-slate-600">Update your password or manage sign-in security.</p>
                 <button
                   type="button"
                   onClick={() => router.push('/reset-password')}
-                  className="px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold rounded-xl transition-colors"
+                  className="px-3.5 py-2 bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 text-xs font-medium rounded-[10px] transition-colors shrink-0 cursor-pointer"
                 >
                   Change Password
                 </button>
@@ -672,45 +638,46 @@ export default function SettingsPage() {
             )}
           </div>
 
-          {/* Notifications Section */}
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+          <div>
             <button
+              type="button"
               onClick={() => toggleSection('notifications')}
-              className="w-full px-6 py-4 flex items-center justify-between hover:bg-slate-50 transition-colors text-left"
+              className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left cursor-pointer"
             >
               <div className="flex items-center gap-3">
-                <Bell size={18} className="text-slate-700" />
+                <Bell size={16} className="text-slate-500" />
                 <div>
-                  <span className="font-bold text-sm text-slate-900 block">Notification Preferences</span>
-                  <span className="text-xs text-slate-500">SMS, Email, and Appointment alerts</span>
+                  <span className="font-medium text-sm text-slate-900 block">Notifications</span>
+                  <span className="text-xs text-slate-500">SMS, email, and appointment alerts</span>
                 </div>
               </div>
-              {expandedSection === 'notifications' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              {expandedSection === 'notifications' ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
             </button>
 
             {expandedSection === 'notifications' && (
-              <div className="p-6 border-t border-slate-100 bg-slate-50/50 space-y-3">
-                <label className="flex items-center justify-between text-xs font-bold text-slate-700">
+              <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/50 space-y-3">
+                <label className="flex items-center justify-between text-xs font-medium text-slate-700 cursor-pointer">
                   <span>SMS Appointment Reminders</span>
-                  <input type="checkbox" defaultChecked className="w-4 h-4 rounded text-slate-900" />
+                  <input type="checkbox" defaultChecked className="w-4 h-4 rounded accent-slate-900" />
                 </label>
-                <label className="flex items-center justify-between text-xs font-bold text-slate-700">
+                <label className="flex items-center justify-between text-xs font-medium text-slate-700 cursor-pointer">
                   <span>Email Medical Report Alerts</span>
-                  <input type="checkbox" defaultChecked className="w-4 h-4 rounded text-slate-900" />
+                  <input type="checkbox" defaultChecked className="w-4 h-4 rounded accent-slate-900" />
                 </label>
               </div>
             )}
           </div>
+        </div>
 
-          {/* Logout Button */}
-          <div className="pt-4 flex justify-end">
-            <button
-              onClick={logout}
-              className="flex items-center gap-2 px-6 h-11 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl transition-colors text-sm"
-            >
-              <LogOut size={16} /> Sign Out Account
-            </button>
-          </div>
+        {/* Minimal Sign Out Action */}
+        <div className="pt-1 flex justify-end">
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-2 px-4 h-9 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 font-medium rounded-[10px] transition-colors text-xs cursor-pointer"
+          >
+            <LogOut size={14} /> Sign Out
+          </button>
         </div>
       </div>
     </div>

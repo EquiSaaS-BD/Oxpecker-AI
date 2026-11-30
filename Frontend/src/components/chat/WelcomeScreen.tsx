@@ -52,14 +52,14 @@ export function WelcomeScreen({ onSelect }: { onSelect: (mode: ChatMode & { prom
         transition={{ type: 'spring', bounce: 0, duration: 0.4 }}
         className="text-center mb-10"
       >
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-100/90 border border-slate-200 text-slate-600 text-xs font-semibold shadow-xs mb-4">
-          <Clock size={14} className="text-primary animate-pulse" />
-          <span className="tracking-wide" suppressHydrationWarning>
+        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-[10px] bg-slate-100 text-slate-600 text-xs font-medium mb-4">
+          <Clock size={13} className="text-slate-500" />
+          <span className="tracking-wide tabular-nums" suppressHydrationWarning>
             {mounted ? (formattedTime || "Local Time") : "Local Time"}
           </span>
         </div>
 
-        <h1 className="text-3xl md:text-5xl font-bold text-slate-800 tracking-tight mb-3" suppressHydrationWarning>
+        <h1 className="text-3xl md:text-5xl font-bold text-slate-900 tracking-tight mb-3" suppressHydrationWarning>
           {mounted ? greeting : "Hello"},
         </h1>
         <h2 className="text-lg md:text-2xl text-slate-500 font-medium">
@@ -67,28 +67,26 @@ export function WelcomeScreen({ onSelect }: { onSelect: (mode: ChatMode & { prom
         </h2>
       </motion.div>
 
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ type: 'spring', bounce: 0, duration: 0.4, delay: 0.1 }}
-        className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5 w-full"
+        transition={{ duration: 0.28, delay: 0.06 }}
+        className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3 w-full"
       >
         {suggestions.map((item, idx) => (
-          <motion.button
+          <button
             key={idx}
+            type="button"
             onClick={() => onSelect(item)}
-            whileHover={{ y: -4, scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
-            className="flex flex-col items-start justify-between w-full h-[95px] sm:h-[105px] md:h-[115px] p-3 sm:p-3.5 md:p-4 bg-white border border-slate-200/90 rounded-2xl md:rounded-[20px] hover:border-primary/40 hover:shadow-md text-left shadow-2xs group cursor-pointer transition-all active:scale-[0.98]"
+            className="flex flex-col items-start justify-between w-full h-[96px] sm:h-[104px] md:h-[112px] p-3.5 md:p-4 bg-white border border-slate-200/75 rounded-[14px] hover:bg-[#fafafa] hover:border-slate-300/90 hover:shadow-[0_4px_14px_rgba(15,23,42,0.05)] text-left group cursor-pointer transition-all duration-200"
           >
-            <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 ${item.bg} ${item.color} group-hover:scale-110 transition-transform`}>
-              <item.icon className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
+            <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-[9px] flex items-center justify-center shrink-0 ${item.bg} ${item.color}`}>
+              <item.icon className="w-4 h-4" strokeWidth={2} />
             </div>
-            <span className="text-[12.5px] sm:text-[13.5px] md:text-[14px] font-bold text-slate-700 leading-snug group-hover:text-primary transition-colors line-clamp-2">
+            <span className="text-[12.5px] sm:text-[13.5px] font-semibold text-slate-800 leading-snug group-hover:text-slate-950 transition-colors line-clamp-2">
               {item.title}
             </span>
-          </motion.button>
+          </button>
         ))}
       </motion.div>
     </div>

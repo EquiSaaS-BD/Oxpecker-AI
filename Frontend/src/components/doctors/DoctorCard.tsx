@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Star, MapPin, BadgeCheck, Stethoscope, Eye, Calendar, Sparkles } from "lucide-react";
+import { Star, MapPin, BadgeCheck, Stethoscope, Eye, Calendar } from "lucide-react";
 import type { DoctorProfile } from "@/lib/mockData";
+import { getDoctorSlug } from "@/lib/doctor-slug";
 
 interface DoctorCardProps {
   doctor: DoctorProfile;
@@ -12,6 +13,7 @@ interface DoctorCardProps {
 
 export function DoctorCard({ doctor }: DoctorCardProps) {
   const [imageError, setImageError] = useState(false);
+  const doctorSlug = getDoctorSlug(doctor);
   const initials = doctor.name
     .replace(/Prof\.|Dr\.|Professor/gi, "")
     .trim()
@@ -27,7 +29,7 @@ export function DoctorCard({ doctor }: DoctorCardProps) {
         {/* Top: Avatar, BMDC & Rating */}
         <div className="flex items-start justify-between gap-3 mb-4">
           <div className="relative">
-            <div className="w-14 h-14 rounded-2xl overflow-hidden border border-slate-200 bg-sky-50 shadow-inner flex items-center justify-center relative shrink-0">
+            <div className="w-14 h-14 rounded-full overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center relative shrink-0">
               {!imageError && doctor.image ? (
                 <Image
                   src={doctor.image}
@@ -38,19 +40,23 @@ export function DoctorCard({ doctor }: DoctorCardProps) {
                   onError={() => setImageError(true)}
                 />
               ) : (
-                <span className="font-black text-sky-700 text-lg tracking-wider">{initials}</span>
+                <span className="font-bold text-slate-700 text-base tracking-wide">{initials}</span>
               )}
             </div>
-            <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-500 border-2 border-white rounded-full" title="Active BMDC License" />
+            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" title="Active BMDC License" />
           </div>
 
           <div className="flex flex-col items-end gap-1">
-            <div className="flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200/80 px-2 py-0.5 rounded-lg text-xs font-bold">
-              <Star size={12} className="fill-amber-500 text-amber-500" />
-              <span>{doctor.rating}</span>
-              <span className="text-amber-500/70 font-normal">({doctor.reviews})</span>
+            <div className="inline-flex items-center gap-1" aria-label={`Rated ${doctor.rating.toFixed(1)} out of 5 from ${doctor.reviews} reviews`}>
+              <Star size={13} className="fill-amber-400 text-amber-400 shrink-0" />
+              <span className="text-xs font-bold tabular-nums text-slate-900">
+                {doctor.rating.toFixed(1)}
+              </span>
+              <span className="text-[11px] font-normal tabular-nums text-slate-400">
+                ({doctor.reviews})
+              </span>
             </div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <span className="text-[10px] font-mono font-medium text-slate-500 tracking-wide">
               {doctor.bmdc_reg}
             </span>
           </div>
@@ -60,7 +66,7 @@ export function DoctorCard({ doctor }: DoctorCardProps) {
         <div className="mb-2">
           <div className="flex items-center gap-1.5">
             <Link
-              href={`/doctors/${doctor.id}`}
+              href={`/doctors/${doctorSlug}`}
               className="font-bold text-base text-slate-900 group-hover:text-sky-600 transition-colors line-clamp-1"
             >
               {doctor.name}
@@ -94,22 +100,22 @@ export function DoctorCard({ doctor }: DoctorCardProps) {
             <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Consultation Fee</span>
             <span className="font-black text-slate-900 text-base">৳ {doctor.fee.toLocaleString()}</span>
           </div>
-          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="text-[11px] font-medium text-slate-600 bg-slate-50/80 border border-slate-200/70 px-2 py-0.5 rounded-md inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80 shrink-0" />
             {doctor.availability}
           </span>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <Link
-            href={`/doctors/${doctor.id}`}
+            href={`/doctors/${doctorSlug}`}
             className="h-9 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/90 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
           >
             <Eye size={14} />
             <span>Profile</span>
           </Link>
           <Link
-            href={`/doctors/${doctor.id}/book`}
+            href={`/doctors/${doctorSlug}/book`}
             className="h-9 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs hover:shadow"
           >
             <Calendar size={14} />

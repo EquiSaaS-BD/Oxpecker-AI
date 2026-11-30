@@ -156,21 +156,41 @@ export function getAuthorizedRedirectUrl(
     // Already a relative path
   }
 
-  // Auth routes, root, or reset-password should NEVER hijack login!
+  const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+
+  // Auth routes, root, reset-password, or shared settings/profile should NEVER hijack post-login landing!
   if (
-    pathname === "/" ||
-    pathname === "/login" ||
-    pathname.startsWith("/register") ||
-    pathname === "/reset-password"
+    normalizedPath === "/" ||
+    normalizedPath === "/login" ||
+    normalizedPath.startsWith("/register") ||
+    normalizedPath === "/reset-password" ||
+    normalizedPath === "/settings" ||
+    normalizedPath.startsWith("/settings/") ||
+    normalizedPath === "/profile" ||
+    normalizedPath.startsWith("/profile/")
   ) {
     return home;
   }
 
-  // Validate the target against the user's role (handles /doctors vs /doctor, etc.)
-  if (isRouteAuthorizedForRole(pathname, role)) {
+  // Non-patient roles must always land inside their own role portal after login
+  if (role === "doctor") {
+    return normalizedPath === "/doctor" || normalizedPath.startsWith("/doctor/") ? targetUrl : home;
+  }
+  if (role === "hospital") {
+    return normalizedPath === "/hospital" || normalizedPath.startsWith("/hospital/") ? targetUrl : home;
+  }
+  if (role === "assistant") {
+    return normalizedPath === "/assistant" || normalizedPath.startsWith("/assistant/") ? targetUrl : home;
+  }
+  if (role === "admin") {
+    return normalizedPath === "/admin" || normalizedPath.startsWith("/admin/") ? targetUrl : home;
+  }
+
+  // Patient role: validate against role boundaries
+  if (isRouteAuthorizedForRole(normalizedPath, role)) {
     return targetUrl; // Original URL (preserves query params)
   }
 
-  // Target is outside role boundary → discard and go home
+  // Target is outside role boundary -> discard and go home
   return home;
 }
