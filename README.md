@@ -192,6 +192,58 @@ erDiagram
 
 ---
 
+## 🩺 MedGemma Report Intelligence — Dual-AI Architecture (Azure + Kaggle GPU)
+
+![MedGemma 1.5 4B](https://img.shields.io/badge/MedGemma_1.5-4B-4285F4?style=flat-square&logo=google&logoColor=white)
+![Kaggle GPU](https://img.shields.io/badge/GPU-Kaggle_T4_x2-20BEFF?style=flat-square&logo=kaggle&logoColor=white)
+![Azure](https://img.shields.io/badge/Platform-Microsoft_Azure-0078D4?style=flat-square&logo=microsoftazure&logoColor=white)
+![Chat](https://img.shields.io/badge/Chat-Azure_OpenAI_GPT--5_mini-412991?style=flat-square&logo=openai&logoColor=white)
+![Status](https://img.shields.io/badge/Status-Integration_in_Progress-F2A93B?style=flat-square)
+
+The Lab Report Analyzer runs on a **dual-AI architecture**. Day-to-day Bengali conversation stays on **Azure OpenAI GPT-5-mini** — always on, fluent in Bengali. Medical report understanding is delegated to **Google MedGemma 1.5 (4B)**, an open medical vision-language model, served as a separate inference service on a **free Kaggle GPU (T4 x2)**. The Oxpecker backend on Microsoft Azure calls the MedGemma service over a secure HTTPS tunnel — so the platform needs **no GPU on Azure**, and each model does the job it is best at.
+
+```mermaid
+flowchart LR
+    A[Patient uploads lab report photo] --> B[Oxpecker Backend - Microsoft Azure]
+    B -->|HTTPS - Cloudflare Tunnel| C[MedGemma 1.5 4B - Kaggle GPU T4 x2]
+    C -->|Structured JSON - values, flags, urgency| B
+    B --> D[Deterministic Safety Layer - reference ranges, 999 override]
+    D --> E[Saved to Digital Health ID]
+    E --> F[Patient view in simple Bengali + Doctor Directory referral]
+```
+
+| Layer | Runs On | Responsibility |
+|---|---|---|
+| Bengali Chat Assistant | Azure OpenAI GPT-5-mini (Azure for Students) | Patient conversation, health questions, follow-ups in natural Bengali |
+| Report Understanding | MedGemma 1.5 4B (Kaggle GPU, FP16) | Reads the report image, extracts every test value with its printed reference range, flags abnormality, urgency and the suggested specialist |
+| Deterministic Safety Layer | Oxpecker Backend (Azure) | Code-verified reference-range flags, critical-value `999` emergency override, rejection of diagnosis claims — this layer always has the final word over raw model output |
+| Platform | Oxpecker App + API (Azure) | Health ID storage, longitudinal history, doctor directory referral, partner workflows |
+
+**What the MedGemma service returns** (`POST /analyze` → JSON):
+
+```json
+{
+  "tests": [
+    { "name": "Haemoglobin", "value": "9.2", "unit": "g/dL", "reference_range": "13-17", "flag": "low" }
+  ],
+  "explanation_bn": "সহজ বাংলায় সামগ্রিক ব্যাখ্যা (রোগ নির্ণয় নয়)",
+  "urgency": "soon",
+  "suggested_specialist": "Medicine"
+}
+```
+
+**Deployment facts:**
+
+- **Model:** `google/medgemma-1.5-4b-it` (Hugging Face, Health AI Developer Foundations terms), loaded in **FP16** — Kaggle T4 GPUs do not support BF16.
+- **Serving:** FastAPI (`POST /analyze`, `GET /health`) inside a Kaggle notebook, exposed through a **Cloudflare Tunnel**; the Azure backend reads the base URL from `MEDGEMMA_API_URL`.
+- **Session model:** Kaggle sessions run up to 12 hours on a ~30 GPU-hours/week free quota; the tunnel URL is per-session and is refreshed in the backend config when a session starts.
+- **Failure isolation:** If the MedGemma service is offline, chat and every other Oxpecker feature keep working — only report analysis shows an honest unavailable state.
+- **Assistive only:** MedGemma output is preliminary decision support, **never a diagnosis**; the deterministic guardrails above validate every result before a patient sees it.
+
+> **Status:** Integration in progress — the MedGemma Kaggle service (notebook, API, tunnel) is built and being connected to the Azure backend; the live end-to-end demo is scheduled for the **International AI Builders Congress 2026 (26 Dec 2026)**. This badge will flip to **Live** once the production session is running.
+
+---
+
 ## 🧪 Run Automated Tests & Verification Gates
 
 ### Frontend (`Frontend/`)
