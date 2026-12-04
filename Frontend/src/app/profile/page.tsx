@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { apiGetProfile, apiUpdateProfile, compressAndResizeImage } from "@/lib/api";
+import { apiGetProfile, apiUpdateProfile, apiUploadAvatar, compressAndResizeImage } from "@/lib/api";
 import { toast, Toaster } from "sonner";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -12,7 +12,7 @@ import { ImageUploadCropper } from "@/components/shared/ImageUploadCropper";
 import { MedicalLoader } from "@/components/shared/MedicalLoader";
 
 export default function ProfilePage() {
-  const { user, isLoading: isAuthLoading, updateUser } = useAuth();
+  const { user, isLoading: isAuthLoading, updateUser, refreshUser } = useAuth();
   const [profileData, setProfileData] = useState<any>(null);
   const [formData, setFormData] = useState<any>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -26,7 +26,7 @@ export default function ProfilePage() {
     if (!isAuthLoading && !user) {
       window.location.href = "/login";
     }
-  }, [user, isAuthLoading]);
+  }, [user?.email, isAuthLoading]);
 
   const loadProfile = async () => {
     try {
@@ -34,11 +34,9 @@ export default function ProfilePage() {
       const prof = response.data.profile || {};
       setProfileData(prof);
       setFormData(prof);
-      if (prof.image || prof.avatar_url) {
-        setImagePreview(prof.image || prof.avatar_url);
-      }
-    } catch (error) {
-      toast.error("Failed to load profile data");
+      setImagePreview(prof.image || prof.avatar_url || null);
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to load profile data");
     } finally {
       setIsLoading(false);
     }
@@ -59,40 +57,51 @@ export default function ProfilePage() {
 
     try {
       const dataUrl = await compressAndResizeImage(file);
-      setImagePreview(dataUrl);
-      setFormData((prev: any) => ({ ...prev, image: dataUrl, avatar_url: dataUrl }));
-      toast.success("Profile photo uploaded. Click 'Save Changes' to apply.");
-    } catch (err) {
-      toast.error("Failed to process image file");
+      const uploaded = await apiUploadAvatar(dataUrl);
+      setImagePreview(uploaded.avatarUrl);
+      setFormData((prev: any) => ({ ...prev, image: uploaded.avatarUrl, avatar_url: uploaded.avatarUrl }));
+      await refreshUser();
+      await loadProfile();
+      toast.success("Profile photo saved to database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save profile image");
     }
   };
 
   const handleSave = async () => {
+    const nextName = String(formData.full_name ?? formData.name ?? "").trim();
+    if (nextName.length < 2) {
+      toast.error("Full name must be at least 2 characters.");
+      return;
+    }
     setIsSaving(true);
     try {
       const res = await apiUpdateProfile({
         ...formData,
+        name: nextName,
+        full_name: nextName,
         id: user?.id,
-        email: user?.email || formData.email
+        email: user?.email || formData.email,
       });
-      toast.success("Profile saved successfully to database!");
       if (user && res?.data?.profile) {
         const p = res.data.profile;
         updateUser({
           ...user,
           id: p.id || user.id,
-          name: p.name || user.name,
-          phone: p.phone || user.phone,
-          date_of_birth: p.date_of_birth || user.date_of_birth,
-          gender: p.gender || user.gender,
-          blood_group: p.blood_group || user.blood_group,
-          address: p.address || user.address,
-          image: p.image || user.image
+          name: p.name || nextName,
+          phone: p.phone,
+          date_of_birth: p.date_of_birth,
+          gender: p.gender,
+          blood_group: p.blood_group,
+          address: p.address,
+          image: p.image,
         });
       }
-      loadProfile();
+      await refreshUser();
+      await loadProfile();
+      toast.success("Profile saved successfully to database!");
     } catch (error: any) {
-      toast.error(error.message || "Failed to update profile");
+      toast.error(error?.message || "Failed to update profile");
     } finally {
       setIsSaving(false);
     }
@@ -204,7 +213,7 @@ export default function ProfilePage() {
               <button
                 onClick={handleSave}
                 disabled={isSaving}
-                className="flex items-center gap-2 px-6 h-12 bg-white hover:bg-slate-50 disabled:bg-slate-700 text-slate-900 font-bold rounded-xl transition-all shadow-sm text-sm"
+                className="flex items-center gap-2 px-6 h-12 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold rounded-xl transition-all shadow-sm text-sm cursor-pointer"
               >
                 {isSaving ? (
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

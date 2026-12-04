@@ -17,7 +17,7 @@ let dbCircuitOpenUntil = 0;
  * If DATABASE_URL is missing, the circuit is open, or connection cannot complete within `timeoutMs`,
  * it immediately rejects so callers trigger resilient local persistence without lagging.
  */
-export async function withDbTimeout<T>(op: Promise<T>, timeoutMs = 2000): Promise<T> {
+export async function withDbTimeout<T>(op: Promise<T>, timeoutMs = 4500): Promise<T> {
   if (!process.env.DATABASE_URL || Date.now() < dbCircuitOpenUntil) {
     // Prevent unhandled rejection warnings on callers that intentionally catch/ignore
     op.catch(() => {});
@@ -27,7 +27,7 @@ export async function withDbTimeout<T>(op: Promise<T>, timeoutMs = 2000): Promis
   let timeoutHandle: NodeJS.Timeout;
   const timeoutPromise = new Promise<T>((_, reject) => {
     timeoutHandle = setTimeout(() => {
-      dbCircuitOpenUntil = Date.now() + 60_000;
+      dbCircuitOpenUntil = Date.now() + 15_000;
       reject(new Error("Database operation timed out"));
     }, timeoutMs);
   });
@@ -39,7 +39,11 @@ export async function withDbTimeout<T>(op: Promise<T>, timeoutMs = 2000): Promis
         return res;
       },
       (err) => {
-        dbCircuitOpenUntil = Date.now() + 60_000;
+        // Only trip circuit breaker on connectivity errors (P1001/P1002/P1008), not constraint/query errors
+        const code = String(err?.code || "");
+        if (code.startsWith("P10") || String(err?.message || "").includes("Can't reach database")) {
+          dbCircuitOpenUntil = Date.now() + 15_000;
+        }
         throw err;
       }
     ),

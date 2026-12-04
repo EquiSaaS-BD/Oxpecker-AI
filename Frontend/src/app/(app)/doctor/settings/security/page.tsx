@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   ShieldAlert, KeyRound, Smartphone, Monitor, Lock, AlertTriangle, Eye, EyeOff
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast, Toaster } from "sonner";
+import { apiGetProfile, apiUpdateProfile } from "@/lib/api";
 
 export default function SecuritySettingsPage() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -16,14 +17,27 @@ export default function SecuritySettingsPage() {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
 
+  useEffect(() => {
+    apiGetProfile()
+      .then((res) => {
+        const saved2fa = res?.data?.profile?.profileMeta?.twoFactorEnabled;
+        if (typeof saved2fa === "boolean") setTwoFactorEnabled(saved2fa);
+      })
+      .catch(() => {});
+  }, []);
+
   const activeSessions = [
     { id: 1, device: "Windows 11 - Chrome", location: "Dhaka, Bangladesh", time: "Active now", current: true, icon: Monitor },
     { id: 2, device: "iPhone 15 Pro - Safari", location: "Dhaka, Bangladesh", time: "Last active: 2 hours ago", current: false, icon: Smartphone },
   ];
 
-  const handleUpdatePassword = () => {
+  const handleUpdatePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
       toast.error("Please fill all password fields.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -31,18 +45,28 @@ export default function SecuritySettingsPage() {
       return;
     }
     setIsChangingPassword(true);
-    setTimeout(() => {
-      setIsChangingPassword(false);
+    try {
+      await apiUpdateProfile({ currentPassword, newPassword });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      toast.success("Password updated successfully!");
-    }, 1500);
+      toast.success("Password updated in database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update password.");
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
-  const handleToggle2FA = () => {
-    setTwoFactorEnabled(!twoFactorEnabled);
-    toast.success(`Two-Factor Authentication ${!twoFactorEnabled ? 'Enabled' : 'Disabled'}.`);
+  const handleToggle2FA = async () => {
+    const next = !twoFactorEnabled;
+    try {
+      await apiUpdateProfile({ profileMeta: { twoFactorEnabled: next } });
+      setTwoFactorEnabled(next);
+      toast.success(`Two-Factor Authentication ${next ? 'Enabled' : 'Disabled'} in database.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update 2FA setting.");
+    }
   };
 
   const handleLogoutSession = (id: number) => {

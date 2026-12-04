@@ -35,10 +35,10 @@ import Link from "next/link";
 import { toast } from "sonner";
 import type { BedGig, BedCategory, BedStatus, BedBooking } from "@/types/hospital-hms";
 import {
-  getHospitalBeds,
-  saveHospitalBed,
-  deleteHospitalBed,
-  updateBedStatus,
+  fetchHospitalBedsFromDb,
+  saveHospitalBedToDb,
+  deleteHospitalBedFromDb,
+  updateBedStatusInDb,
   getHospitalBookings,
 } from "@/lib/hospital-hms";
 import { CustomSelect, type CustomSelectOption } from "@/components/hospital/CustomSelect";
@@ -117,43 +117,51 @@ export default function BedDetailPage() {
   const [customFeatureInput, setCustomFeatureInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Load Bed and Bookings
+  // Load Bed and Bookings from PostgreSQL
   useEffect(() => {
-    const allBeds = getHospitalBeds();
-    const target = allBeds.find(
-      (b) => b.id.toLowerCase() === decodeURIComponent(bedIdParam).toLowerCase()
-    );
+    let active = true;
+    fetchHospitalBedsFromDb()
+      .then((allBeds) => {
+        if (!active) return;
+        const target = allBeds.find(
+          (b) => b.id.toLowerCase() === decodeURIComponent(bedIdParam).toLowerCase()
+        );
+        if (target) {
+          setBed(target);
+          setTitle(target.title);
+          setCategory(target.category);
+          setWard(target.ward);
+          setFloor(target.floor || "Level 2");
+          setRoomNumber(target.roomNumber || target.id);
+          setBathroomType(target.bathroomType || "attached");
+          setBedCount(target.bedCount || 1);
+          setMaxOccupants(target.maxOccupants || 1);
+          setPrice(target.price);
+          setStatus(target.status);
+          setDescription(target.description);
+          const initialImgs =
+            Array.isArray(target.images) && target.images.length > 0
+              ? target.images
+              : target.image
+              ? [target.image]
+              : [];
+          setImages(initialImgs);
+          setFeatures(target.features || []);
 
-    if (target) {
-      setBed(target);
-      setTitle(target.title);
-      setCategory(target.category);
-      setWard(target.ward);
-      setFloor(target.floor || "Level 2");
-      setRoomNumber(target.roomNumber || target.id);
-      setBathroomType(target.bathroomType || "attached");
-      setBedCount(target.bedCount || 1);
-      setMaxOccupants(target.maxOccupants || 1);
-      setPrice(target.price);
-      setStatus(target.status);
-      setDescription(target.description);
-      const initialImgs =
-        Array.isArray(target.images) && target.images.length > 0
-          ? target.images
-          : target.image
-          ? [target.image]
-          : [];
-      setImages(initialImgs);
-      setFeatures(target.features || []);
-
-      // Load related bookings
-      const allBookings = getHospitalBookings();
-      const related = allBookings.filter(
-        (b) => b.bed_id.toLowerCase() === target.id.toLowerCase()
-      );
-      setBedBookings(related);
-    }
-    setIsLoading(false);
+          const allBookings = getHospitalBookings();
+          const related = allBookings.filter(
+            (b) => b.bed_id.toLowerCase() === target.id.toLowerCase()
+          );
+          setBedBookings(related);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [bedIdParam]);
 
   if (isLoading) {
@@ -248,25 +256,29 @@ export default function BedDetailPage() {
     }
   };
 
-  // Status Quick Update
-  const handleQuickStatusChange = (newStatus: BedStatus) => {
-    const updatedBeds = updateBedStatus(bed.id, newStatus);
-    const updated = updatedBeds.find((b) => b.id.toLowerCase() === bed.id.toLowerCase());
-    if (updated) {
+  // Status Quick Update persisted to PostgreSQL
+  const handleQuickStatusChange = async (newStatus: BedStatus) => {
+    try {
+      const updated = await updateBedStatusInDb(bed.id, newStatus);
       setBed(updated);
       setStatus(updated.status);
+      toast.success(`Bed ${bed.id} status saved as ${newStatus}`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update bed status.");
     }
-    toast.success(`Bed ${bed.id} status updated to ${newStatus}`);
   };
 
-  // Save changes
-  const handleSaveChanges = (e: React.FormEvent) => {
+  // Save changes to PostgreSQL
+  const handleSaveChanges = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!title.trim() || title.trim().length < 2) {
+      toast.error("Suite title must be at least 2 characters.");
+      return;
+    }
     setIsSaving(true);
-
     const updatedBed: BedGig = {
       ...bed,
-      title: title.trim() || bed.title,
+      title: title.trim(),
       category,
       ward: ward.trim(),
       floor: floor.trim(),
@@ -283,18 +295,27 @@ export default function BedDetailPage() {
       status,
     };
 
-    saveHospitalBed(updatedBed);
-    setBed(updatedBed);
-    setIsSaving(false);
-    toast.success(`Bed ${bed.id} changes saved successfully!`);
+    try {
+      const saved = await saveHospitalBedToDb(updatedBed);
+      setBed(saved);
+      toast.success(`Bed ${bed.id} changes saved to database!`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save bed changes.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  // Delete Bed
-  const handleDeleteBed = () => {
+  // Delete Bed from PostgreSQL
+  const handleDeleteBed = async () => {
     if (confirm(`Are you sure you want to remove bed ${bed.id} from hospital inventory?`)) {
-      deleteHospitalBed(bed.id);
-      toast.success(`Bed ${bed.id} deleted from hospital inventory`);
-      router.push("/hospital/dashboard/beds");
+      try {
+        await deleteHospitalBedFromDb(bed.id);
+        toast.success(`Bed ${bed.id} deleted from database`);
+        router.push("/hospital/dashboard/beds");
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to delete bed.");
+      }
     }
   };
 

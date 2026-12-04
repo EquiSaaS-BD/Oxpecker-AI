@@ -29,7 +29,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
 import type { BedGig, BedCategory, BedStatus } from "@/types/hospital-hms";
-import { saveHospitalBed } from "@/lib/hospital-hms";
+import { saveHospitalBedToDb } from "@/lib/hospital-hms";
 import { CustomSelect, type CustomSelectOption } from "@/components/hospital/CustomSelect";
 
 // Clinical Room Photo Presets
@@ -232,8 +232,8 @@ export default function NewBedPage() {
     toast.success("Cover image updated");
   };
 
-  // Handle Form Submission
-  const handleSubmit = (e: React.FormEvent) => {
+  // Handle Form Submission persisted to PostgreSQL
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!bedId.trim()) {
@@ -271,12 +271,14 @@ export default function NewBedPage() {
       created_at: new Date().toISOString().split("T")[0],
     };
 
-    saveHospitalBed(newBed);
-    toast.success(`Bed ${newBed.id} successfully published to Hospital Registry!`);
-
-    setTimeout(() => {
+    try {
+      await saveHospitalBedToDb(newBed);
+      toast.success(`Bed ${newBed.id} saved to Hospital PostgreSQL Registry!`);
       router.push("/hospital/dashboard/beds");
-    }, 600);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to publish bed to database.");
+      setIsSubmitting(false);
+    }
   };
 
   return (

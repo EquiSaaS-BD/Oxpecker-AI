@@ -13,10 +13,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { toast, Toaster } from "sonner";
 import { ImageUploadCropper } from "@/components/shared/ImageUploadCropper";
 import { useAuth } from "@/context/AuthContext";
-import { apiGetProfile, apiUpdateProfile } from "@/lib/api";
+import { apiDeleteAvatar, apiGetProfile, apiUpdateProfile, apiUploadAvatar } from "@/lib/api";
 
 export default function ProfileSettingsPage() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, refreshUser } = useAuth();
 
   // --- Form State ---
   const [formData, setFormData] = useState({
@@ -30,51 +30,58 @@ export default function ProfileSettingsPage() {
   });
 
   const [isSaving, setIsSaving] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  
+
   // --- Identity ID State ---
   const [idType, setIdType] = useState("Government ID");
   const [idStatus, setIdStatus] = useState<"none" | "pending" | "verified">("none");
   const [idFile, setIdFile] = useState<File | null>(null);
   const idInputRef = useRef<HTMLInputElement>(null);
 
-  // --- Load Initial State ---
-  useEffect(() => {
-    const savedIdStatus = localStorage.getItem('oxpecker_doc_id_status');
-    if (savedIdStatus) setIdStatus(savedIdStatus as any);
-    
-    const savedIdType = localStorage.getItem('oxpecker_doc_id_type');
-    if (savedIdType) setIdType(savedIdType);
+  const loadDoctorData = async () => {
+    try {
+      const res = await apiGetProfile();
+      const prof = res?.data?.profile;
+      const docMeta = prof?.profileMeta?.doctorProfile || {};
+      if (prof) {
+        setFormData((prev) => ({
+          ...prev,
+          name: prof.name || prev.name,
+          phone: prof.phone ?? prev.phone,
+          specialization: prof.specialty || prev.specialization,
+          gender: prof.gender || prev.gender,
+          bio: prof.bio ?? prev.bio,
+          consultationFee:
+            prof.consultation_fee !== undefined && prof.consultation_fee !== null
+              ? String(prof.consultation_fee)
+              : prev.consultationFee,
+          avatar: prof.image || prev.avatar,
+          whatsapp: docMeta.whatsapp ?? prev.whatsapp,
+          facebook: docMeta.facebook ?? prev.facebook,
+          linkedin: docMeta.linkedin ?? prev.linkedin,
+        }));
+        if (docMeta.idType) setIdType(docMeta.idType);
+        if (docMeta.idStatus) setIdStatus(docMeta.idStatus);
+      }
+    } catch {}
+  };
 
-    async function loadDoctorData() {
-      try {
-        const res = await apiGetProfile();
-        const prof = res?.data?.profile;
-        if (prof) {
-          setFormData(prev => ({
-            ...prev,
-            name: prof.name || prev.name,
-            phone: prof.phone || prev.phone,
-            specialization: prof.specialty || prev.specialization,
-            gender: prof.gender || prev.gender,
-            avatar: prof.image || prev.avatar
-          }));
-        }
-      } catch {}
+  // --- Load Authoritative PostgreSQL State ---
+  useEffect(() => {
+    if (user?.email) {
+      void loadDoctorData();
     }
-    loadDoctorData();
-  }, []);
+  }, [user?.email]);
 
   // --- Calculate Verification Score (Adjusted for Profile Only) ---
   const verificationScore = useMemo(() => {
     let score = 0;
-    
+
     // Basic Info: 30%
     if (formData.name && formData.specialization && formData.bio && formData.gender) score += 30;
-    
+
     // Contact Info: 30%
     if (formData.consultationFee && formData.phone && (formData.facebook || formData.linkedin)) score += 30;
-    
+
     // ID Verification: 40%
     if (idStatus === "pending" || idStatus === "verified") score += 40;
 
@@ -83,50 +90,49 @@ export default function ProfileSettingsPage() {
 
   // --- Handlers ---
   const handleSaveProfile = async () => {
+    if (!formData.name || formData.name.trim().length < 2) {
+      toast.error("Full name must be at least 2 characters.");
+      return;
+    }
     setIsSaving(true);
     try {
-      await apiUpdateProfile({
+      const res = await apiUpdateProfile({
         id: user?.id,
         email: user?.email,
-        name: formData.name,
+        name: formData.name.trim(),
         phone: formData.phone,
         gender: formData.gender,
-        image: formData.avatar,
-        specialty: formData.specialization
+        specialty: formData.specialization,
+        bio: formData.bio,
+        consultation_fee: formData.consultationFee,
+        profileMeta: {
+          doctorProfile: {
+            whatsapp: formData.whatsapp,
+            facebook: formData.facebook,
+            linkedin: formData.linkedin,
+            idType,
+            idStatus,
+          },
+        },
       });
-      toast.success("Profile updated successfully in database!");
-      if (user) {
+      if (user && res?.data?.profile) {
+        const p = res.data.profile;
         updateUser({
           ...user,
-          name: formData.name,
-          phone: formData.phone,
-          gender: formData.gender,
-          image: formData.avatar
+          name: p.name,
+          phone: p.phone,
+          gender: p.gender,
+          specialty: p.specialty,
+          image: p.image,
         });
       }
+      await refreshUser();
+      await loadDoctorData();
+      toast.success("Doctor profile saved in database!");
     } catch (err: any) {
-      toast.error(err.message || "Failed to update profile.");
+      toast.error(err?.message || "Failed to update profile.");
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      if (!file.type.includes('image/')) {
-        toast.error("Please upload a valid image file (JPG/PNG).");
-        return;
-      }
-      
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          setFormData(prev => ({ ...prev, avatar: event.target!.result as string }));
-          toast.success("Profile photo updated!");
-        }
-      };
-      reader.readAsDataURL(file);
     }
   };
 
@@ -141,16 +147,31 @@ export default function ProfileSettingsPage() {
     }
   };
 
-  const handleSubmitID = () => {
-    if (!idFile) return toast.error("Please upload your Identity Document.");
+  const handleSubmitID = async () => {
+    if (!idFile && !(formData as any).verificationDocument) {
+      return toast.error("Please upload your Identity Document.");
+    }
 
     toast.loading("Submitting identity document securely...", { id: 'idDoc' });
-    setTimeout(() => {
-      toast.success("Identity document submitted for verification!", { id: 'idDoc' });
+    try {
+      await apiUpdateProfile({
+        profileMeta: {
+          doctorProfile: {
+            whatsapp: formData.whatsapp,
+            facebook: formData.facebook,
+            linkedin: formData.linkedin,
+            idType,
+            idStatus: "pending",
+            submittedAt: new Date().toISOString(),
+          },
+        },
+      });
+      await refreshUser();
       setIdStatus("pending");
-      localStorage.setItem('oxpecker_doc_id_status', 'pending');
-      localStorage.setItem('oxpecker_doc_id_type', idType);
-    }, 2000);
+      toast.success("Identity document saved & submitted for verification!", { id: 'idDoc' });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to submit identity document.", { id: 'idDoc' });
+    }
   };
 
   // UI Helpers
@@ -226,12 +247,33 @@ export default function ProfileSettingsPage() {
               <p className="text-[13px] text-slate-500 mt-1 mb-4">Recommended size: 400x400px (JPG or PNG).</p>
               <div className="flex items-center justify-center sm:justify-start gap-3">
                 <ImageUploadCropper 
-                  onUpload={(base64) => setFormData(prev => ({ ...prev, avatar: base64 }))}
+                  onUpload={async (base64) => {
+                    try {
+                      const uploaded = await apiUploadAvatar(base64);
+                      setFormData(prev => ({ ...prev, avatar: uploaded.avatarUrl }));
+                      await refreshUser();
+                      await loadDoctorData();
+                      toast.success("Profile photo saved to database!");
+                    } catch (err: any) {
+                      toast.error(err?.message || "Failed to save profile photo.");
+                    }
+                  }}
                   buttonText="Change Photo"
                   icon={<Camera size={14} />}
                 />
                 <button 
-                  onClick={() => setFormData(prev => ({ ...prev, avatar: "https://i.pravatar.cc/150?u=placeholder" }))}
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiDeleteAvatar();
+                      setFormData(prev => ({ ...prev, avatar: mockDoctorProfile.avatar }));
+                      await refreshUser();
+                      await loadDoctorData();
+                      toast.success("Custom photo removed.");
+                    } catch (err: any) {
+                      toast.error(err?.message || "Failed to remove photo.");
+                    }
+                  }}
                   className="px-5 py-2 text-red-500 hover:bg-red-50 text-[13px] font-bold rounded-xl transition-colors"
                 >
                   Remove

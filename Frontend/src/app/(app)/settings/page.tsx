@@ -8,16 +8,16 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Image from "next/image";
 import { ImageUploadCropper } from "@/components/shared/ImageUploadCropper";
-import { apiGetProfile, apiUpdateProfile, compressAndResizeImage } from "@/lib/api";
+import { apiDeleteAvatar, apiGetProfile, apiUpdateProfile, apiUploadAvatar } from "@/lib/api";
 import { HealthPassSettingsSection } from "@/components/health-card/HealthPassSettingsSection";
 import { LocationAutocompleteInput } from "@/components/shared/LocationAutocompleteInput";
-import { getPersistedUserAvatar, saveUserAvatarEverywhere } from "@/lib/profile-media";
+import { saveUserAvatarEverywhere } from "@/lib/profile-media";
 
 export default function SettingsPage() {
-  const { user, logout, updateUser } = useAuth();
+  const { user, logout, updateUser, refreshUser } = useAuth();
   const router = useRouter();
 
-  // Profile State (initialized immediately from AuthContext for zero-delay render)
+  // Profile State (authoritative server data loaded via /api/profile)
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [phone, setPhone] = useState(user?.phone || "");
@@ -25,13 +25,16 @@ export default function SettingsPage() {
   const [dob, setDob] = useState(user?.date_of_birth || "");
   const [gender, setGender] = useState(user?.gender || "");
   const [bloodGroup, setBloodGroup] = useState(user?.blood_group || "");
-  const [nid, setNid] = useState("");
-  const [emergencyContact, setEmergencyContact] = useState("");
-  
+  const [nid, setNid] = useState(user?.nid || "");
+  const [emergencyContact, setEmergencyContact] = useState(user?.emergency_contact || "");
+
   const [profileImage, setProfileImage] = useState<string | null>(
-    () => user?.image || getPersistedUserAvatar(user?.id, user?.email)
+    () => user?.image || null
   );
+  const [smsReminders, setSmsReminders] = useState<boolean>(true);
+  const [emailReports, setEmailReports] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Edit Mode & Custom Dropdowns State
   const [isEditing, setIsEditing] = useState(false);
@@ -43,48 +46,36 @@ export default function SettingsPage() {
   // Expandable sections state (Security, Notifications only)
   const [expandedSection, setExpandedSection] = useState<'security' | 'notifications' | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   const loadProfileData = useCallback(async () => {
-    // Hydrate immediately from current user so there is never a blocking loader
-    if (user) {
-      setName((prev) => prev || user.name || "");
-      setEmail((prev) => prev || user.email || "");
-      setPhone((prev) => prev || user.phone || "");
-      setDob((prev) => prev || user.date_of_birth || "");
-      setGender((prev) => prev || user.gender || "");
-      setBloodGroup((prev) => prev || user.blood_group || "");
-      setAddress((prev) => prev || user.address || "");
-      const localImg = user.image || getPersistedUserAvatar(user.id, user.email);
-      if (localImg) setProfileImage((prev) => prev || localImg);
-    }
     try {
       const res = await apiGetProfile();
       const prof = res?.data?.profile || {};
-      if (prof.name) setName(prof.name);
-      if (prof.email) setEmail(prof.email);
-      if (prof.phone) setPhone(prof.phone);
-      if (prof.date_of_birth || prof.dob) setDob(prof.date_of_birth || prof.dob);
-      if (prof.gender) setGender(prof.gender);
-      if (prof.blood_group || prof.bloodGroup) setBloodGroup(prof.blood_group || prof.bloodGroup);
-      if (prof.address) setAddress(prof.address);
-      if (prof.nid) setNid(prof.nid);
-      if (prof.emergency_contact || prof.emergencyContact) {
-        setEmergencyContact(prof.emergency_contact || prof.emergencyContact);
+      setName(prof.name ?? "");
+      setEmail(prof.email ?? "");
+      setPhone(prof.phone ?? "");
+      setDob(prof.date_of_birth || prof.dob || "");
+      setGender(prof.gender ?? "");
+      setBloodGroup(prof.blood_group || prof.bloodGroup || "");
+      setAddress(prof.address ?? "");
+      setNid(prof.nid ?? "");
+      setEmergencyContact(prof.emergency_contact || prof.emergencyContact || "");
+      setProfileImage(prof.image || prof.avatar_url || null);
+      const notifs = prof.profileMeta?.notifications;
+      if (notifs && typeof notifs === "object") {
+        if (typeof notifs.smsReminders === "boolean") setSmsReminders(notifs.smsReminders);
+        if (typeof notifs.emailReports === "boolean") setEmailReports(notifs.emailReports);
       }
-      const resolvedImage = prof.image || user?.image || getPersistedUserAvatar(user?.id, user?.email);
-      if (resolvedImage) setProfileImage(resolvedImage);
     } catch {
-      // Keep AuthContext-hydrated fields silently without blocking UI
+      // Keep current state if initial load fails cleanly
     }
-  }, [user]);
+  }, []);
 
-  // Silent background sync with profile API
+  // Always hydrate from PostgreSQL profile endpoint on mount / user switch
   useEffect(() => {
-    if (user) {
+    if (user?.email) {
       void loadProfileData();
     }
-  }, [user, loadProfileData]);
+  }, [user?.email, loadProfileData]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -114,52 +105,19 @@ export default function SettingsPage() {
   };
   const completionPercentage = calculateCompletion();
 
-  // Handle Profile Picture Upload with 99% WebP Canvas Compressor
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      try {
-        const compressedUrl = await compressAndResizeImage(file, 400, 400, 0.75);
-        setProfileImage(compressedUrl);
-
-        // Instantly sync with HealthPass Card in localStorage so it appears on card immediately!
-        const targetUserId = user?.id || "current";
-        const savedCard = localStorage.getItem(`hp_card_${targetUserId}`);
-        const currentCard = savedCard ? JSON.parse(savedCard) : {};
-        currentCard.patient_image = compressedUrl;
-        localStorage.setItem(`hp_card_${targetUserId}`, JSON.stringify(currentCard));
-
-        // Also update AuthContext & mock user state
-        if (user) {
-          updateUser({ ...user, image: compressedUrl });
-        } else {
-          const stored = localStorage.getItem("oxpecker_mock_user");
-          if (stored) {
-            try {
-              const u = JSON.parse(stored);
-              u.image = compressedUrl;
-              localStorage.setItem("oxpecker_mock_user", JSON.stringify(u));
-              localStorage.setItem("oxpecker_user", JSON.stringify(u));
-            } catch {}
-          }
-        }
-
-        toast.success("Profile photo uploaded & synced with your HealthPass card!", { icon: "📸" });
-      } catch (err) {
-        toast.error("Failed to process image.");
-      }
-    }
-  };
-
-  // Handle Form Save directly to Supabase profiles table
+  // Save Profile strictly to PostgreSQL first, then confirm and refresh
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name || name.trim().length < 2) {
+      toast.error("Full name must be at least 2 characters.");
+      return;
+    }
     setIsSaving(true);
     try {
       const res = await apiUpdateProfile({
         id: user?.id,
         email: user?.email || email,
-        name,
+        name: name.trim(),
         phone,
         date_of_birth: dob,
         dob,
@@ -167,52 +125,55 @@ export default function SettingsPage() {
         blood_group: bloodGroup,
         bloodGroup,
         address,
-        image: profileImage || undefined
+        nid,
+        emergency_contact: emergencyContact,
+        ...(profileImage ? { image: profileImage } : {}),
       });
 
-      toast.success("Profile updated successfully in database!");
+      const p = res?.data?.profile;
+      if (user && p) {
+        updateUser({
+          ...user,
+          id: p.id || user.id,
+          name: p.name,
+          phone: p.phone,
+          date_of_birth: p.date_of_birth,
+          gender: p.gender,
+          blood_group: p.blood_group,
+          address: p.address,
+          image: p.image ?? profileImage ?? user.image,
+        });
+      }
+      await refreshUser();
+      await loadProfileData();
       setIsEditing(false);
       setIsGenderOpen(false);
       setIsBloodGroupOpen(false);
-
-      const targetUserId = user?.id || "current";
-      const savedCard = localStorage.getItem(`hp_card_${targetUserId}`);
-      const currentCard = savedCard ? JSON.parse(savedCard) : {};
-      if (profileImage) {
-        currentCard.patient_image = profileImage;
-        saveUserAvatarEverywhere({
-          id: user?.id,
-          email: user?.email || email,
-          image: profileImage,
-        });
-      }
-      currentCard.patient_name = name;
-      currentCard.english_name = name.toUpperCase();
-      currentCard.blood_group = bloodGroup;
-      currentCard.gender = gender;
-      currentCard.date_of_birth = dob;
-      currentCard.address = address;
-      if (phone) currentCard.personal_phone = phone;
-      localStorage.setItem(`hp_card_${targetUserId}`, JSON.stringify(currentCard));
-
-      if (user) {
-        const p = res?.data?.profile;
-        updateUser({
-          ...user,
-          id: p?.id || user.id,
-          name: p?.name || name,
-          phone: p?.phone || phone,
-          date_of_birth: p?.date_of_birth || dob,
-          gender: p?.gender || gender,
-          blood_group: p?.blood_group || bloodGroup,
-          address: p?.address || address,
-          image: p?.image || profileImage || user.image
-        });
-      }
+      toast.success("Profile saved in database!");
     } catch (err: any) {
-      toast.error(err.message || "Failed to save profile.");
+      toast.error(err?.message || "Failed to save profile.");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleToggleNotification = async (key: "smsReminders" | "emailReports", nextVal: boolean) => {
+    const prevSms = smsReminders;
+    const prevEmail = emailReports;
+    const nextNotifs = {
+      smsReminders: key === "smsReminders" ? nextVal : smsReminders,
+      emailReports: key === "emailReports" ? nextVal : emailReports,
+    };
+    setSmsReminders(nextNotifs.smsReminders);
+    setEmailReports(nextNotifs.emailReports);
+    try {
+      await apiUpdateProfile({ profileMeta: { notifications: nextNotifs } });
+      await refreshUser();
+      toast.success("Notification preference saved!");
+    } catch (err: any) {
+      setSmsReminders(prevSms);
+      setEmailReports(prevEmail);
+      toast.error(err?.message || "Failed to save notification preference.");
     }
   };
 
@@ -248,22 +209,23 @@ export default function SettingsPage() {
             </div>
             <ImageUploadCropper
               onUpload={async (base64) => {
-                setProfileImage(base64);
-                saveUserAvatarEverywhere({
-                  id: user?.id,
-                  email: user?.email || email,
-                  image: base64,
-                });
-                if (user) {
-                  updateUser({ ...user, image: base64 });
+                setIsUploadingPhoto(true);
+                try {
+                  const uploaded = await apiUploadAvatar(base64);
+                  setProfileImage(uploaded.avatarUrl);
+                  saveUserAvatarEverywhere({
+                    id: user?.id,
+                    email: user?.email || email,
+                    image: uploaded.avatarUrl,
+                  });
+                  await refreshUser();
+                  await loadProfileData();
+                  toast.success("Profile photo saved to database.");
+                } catch (err: any) {
+                  toast.error(err?.message || "Failed to save profile photo.");
+                } finally {
+                  setIsUploadingPhoto(false);
                 }
-                apiUpdateProfile({
-                  id: user?.id,
-                  email: user?.email || email,
-                  name: name || user?.name,
-                  image: base64,
-                }).catch(() => {});
-                toast.success("Profile photo updated.");
               }}
               buttonText=""
               icon={<Camera size={18} />}
@@ -276,6 +238,26 @@ export default function SettingsPage() {
               <div>
                 <h2 className="text-base font-semibold text-slate-900">{name || "User Profile"}</h2>
                 <p className="text-xs text-slate-500">{email} · <span className="capitalize">{user.role}</span></p>
+                {profileImage && !isUploadingPhoto && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiDeleteAvatar();
+                        setProfileImage(null);
+                        saveUserAvatarEverywhere({ id: user?.id, email: user?.email || email, image: null });
+                        await refreshUser();
+                        await loadProfileData();
+                        toast.success("Profile photo removed.");
+                      } catch (err: any) {
+                        toast.error(err?.message || "Failed to remove photo.");
+                      }
+                    }}
+                    className="mt-1 text-[11px] font-medium text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Remove photo
+                  </button>
+                )}
               </div>
               <span className="text-xs font-medium text-slate-500 tabular-nums">
                 {completionPercentage}% complete
@@ -534,22 +516,6 @@ export default function SettingsPage() {
                 disabled={!isEditing}
                 onLocationSelect={(loc) => {
                   setAddress(loc.address);
-                  if (user && loc.zila) {
-                    const nowStr = new Date().toLocaleDateString("en-GB", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    });
-                    const updatedLoc = {
-                      address: loc.address,
-                      zila: loc.zila,
-                      post_code: loc.postcode || "1205",
-                      division: loc.division || "Dhaka",
-                      upazila: loc.upazila || "",
-                      last_location_sync: nowStr,
-                    };
-                    localStorage.setItem(`hp_location_${user.id}`, JSON.stringify(updatedLoc));
-                  }
                 }}
                 placeholder="House, road, area, district..."
               />
@@ -658,11 +624,21 @@ export default function SettingsPage() {
               <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/50 space-y-3">
                 <label className="flex items-center justify-between text-xs font-medium text-slate-700 cursor-pointer">
                   <span>SMS Appointment Reminders</span>
-                  <input type="checkbox" defaultChecked className="w-4 h-4 rounded accent-slate-900" />
+                  <input
+                    type="checkbox"
+                    checked={smsReminders}
+                    onChange={(e) => handleToggleNotification("smsReminders", e.target.checked)}
+                    className="w-4 h-4 rounded accent-slate-900"
+                  />
                 </label>
                 <label className="flex items-center justify-between text-xs font-medium text-slate-700 cursor-pointer">
                   <span>Email Medical Report Alerts</span>
-                  <input type="checkbox" defaultChecked className="w-4 h-4 rounded accent-slate-900" />
+                  <input
+                    type="checkbox"
+                    checked={emailReports}
+                    onChange={(e) => handleToggleNotification("emailReports", e.target.checked)}
+                    className="w-4 h-4 rounded accent-slate-900"
+                  />
                 </label>
               </div>
             )}

@@ -69,39 +69,37 @@ export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props)
   const effectiveBlood = userData.bloodGroup || userData.blood_group || "A+";
 
   useEffect(() => {
-    setIsActivated(isHealthPassActivated(patientId));
-
-    // Load stored card override if any
-    const savedCard = localStorage.getItem(`hp_card_${patientId}`);
-    if (savedCard) {
+    let active = true;
+    async function loadCard() {
       try {
-        const parsed = JSON.parse(savedCard);
-        if (parsed.personal_phone) setPersonalPhone(parsed.personal_phone);
-        if (parsed.personal_has_whatsapp !== undefined) setPersonalHasWhatsApp(parsed.personal_has_whatsapp);
-        if (parsed.emergency_contact_name) setEmergencyName(parsed.emergency_contact_name);
-        if (parsed.emergency_contact_phone) setEmergencyPhone(parsed.emergency_contact_phone);
-        if (parsed.emergency_contact_relation) setEmergencyRelation(parsed.emergency_contact_relation);
-        if (parsed.emergency_has_whatsapp !== undefined) setEmergencyHasWhatsApp(parsed.emergency_has_whatsapp);
-        if (parsed.nid_number) setNidNumber(parsed.nid_number);
-        if (parsed.card_number) setCardNumber(parsed.card_number);
-        if (parsed.address) setAddress(parsed.address);
-        if (parsed.marital_status) setMaritalStatus(parsed.marital_status);
-      } catch {}
-    } else if (userData.phone) {
-      setPersonalPhone(userData.phone);
-    }
-
-    // Load stored location if any
-    const savedLoc = localStorage.getItem(`hp_location_${patientId}`);
-    if (savedLoc) {
-      try {
-        const parsed = JSON.parse(savedLoc);
-        if (parsed.zila) setSelectedZila(parsed.zila);
-        if (parsed.post_code) setPostCode(parsed.post_code);
-        if (parsed.address && !savedCard) setAddress(parsed.address);
+        const res = await fetch("/api/healthpass/card", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => null);
+        const c = json?.card;
+        if (!c || !active) return;
+        setIsActivated(Boolean(c.is_activated ?? true));
+        if (c.card_number) setCardNumber(c.card_number);
+        if (c.personal_phone) setPersonalPhone(c.personal_phone);
+        if (c.personal_has_whatsapp !== undefined) setPersonalHasWhatsApp(Boolean(c.personal_has_whatsapp));
+        if (c.emergency_contact_name) setEmergencyName(c.emergency_contact_name);
+        if (c.emergency_contact_phone) setEmergencyPhone(c.emergency_contact_phone);
+        if (c.emergency_contact_relation) setEmergencyRelation(c.emergency_contact_relation);
+        if (c.emergency_has_whatsapp !== undefined) setEmergencyHasWhatsApp(Boolean(c.emergency_has_whatsapp));
+        if (c.nid_number) setNidNumber(c.nid_number);
+        if (c.address) setAddress(c.address);
+        if (c.zila) setSelectedZila(c.zila);
+        if (c.post_code) setPostCode(c.post_code);
+        if (c.marital_status) setMaritalStatus(c.marital_status);
       } catch {}
     }
-  }, [patientId, userData.address, userData.phone]);
+    void loadCard();
+    return () => {
+      active = false;
+    };
+  }, [patientId]);
 
   // 8-Point Comprehensive Validation Check
   const checklist = [
@@ -118,203 +116,106 @@ export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props)
   const completedCount = checklist.filter((item) => item.isDone).length;
   const isProfileComplete = completedCount >= 6;
 
-  const handleLocationSelect = (loc: SelectedLocationData) => {
-    setAddress(loc.address);
-    if (loc.zila) setSelectedZila(loc.zila);
-    if (loc.postcode) setPostCode(loc.postcode);
-
-    const nowStr = new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    const updatedLoc = {
-      address: loc.address,
-      zila: loc.zila || selectedZila,
-      post_code: loc.postcode || postCode,
-      division: loc.division || "Dhaka",
-      upazila: loc.upazila || "",
-      last_location_sync: nowStr,
-    };
-    localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-  };
-
-  // 1-Click Instant Skip & Activate (Dev / Testing)
-  const handleSkipAndActivate = () => {
-    const newNum = cardNumber || generateCardNumber();
-    setCardNumber(newNum);
-    setHealthPassActivated(patientId, true);
-
-    const nowStr = new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    let currentImage = userData.image;
-    try {
-      const existingCard = localStorage.getItem(`hp_card_${patientId}`);
-      if (existingCard) {
-        const parsed = JSON.parse(existingCard);
-        if (parsed.patient_image && !currentImage) currentImage = parsed.patient_image;
-      }
-    } catch {}
-
-    const cardOverride = {
-      address,
-      zila: selectedZila,
-      post_code: postCode,
-      division: "Dhaka",
-      patient_image: currentImage || undefined,
+  const persistCardToDatabase = async (overrides: Record<string, any> = {}) => {
+    const payload = {
+      patient_name: effectiveName,
+      nid_number: nidNumber,
       personal_phone: personalPhone,
       personal_has_whatsapp: personalHasWhatsApp,
       emergency_contact_name: emergencyName,
       emergency_contact_phone: emergencyPhone,
       emergency_contact_relation: emergencyRelation,
       emergency_has_whatsapp: emergencyHasWhatsApp,
-      nid_number: nidNumber,
       marital_status: maritalStatus,
-      card_number: newNum,
-      last_location_sync: `${nowStr}, ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-    };
-    localStorage.setItem(`hp_card_${patientId}`, JSON.stringify(cardOverride));
-
-    const updatedLoc = {
       address,
       zila: selectedZila,
       post_code: postCode,
       division: "Dhaka",
-      last_location_sync: nowStr,
+      card_number: cardNumber,
+      is_activated: isActivated,
+      ...overrides,
     };
-    localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-
-    setIsActivated(true);
-    toast.success("⚡ Verification bypassed! Oxpecker HealthPass is now active.", { icon: "🚀" });
-    if (onProfileUpdated) onProfileUpdated();
+    const res = await fetch("/api/healthpass/card", {
+      method: "PUT",
+      credentials: "include",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.card) {
+      throw new Error(json?.error || "Failed to save HealthPass details.");
+    }
+    return json.card;
   };
 
-  // Confirm and Save Card Info (Direct Edit Mode)
+  const handleLocationSelect = async (loc: SelectedLocationData) => {
+    setAddress(loc.address);
+    if (loc.zila) setSelectedZila(loc.zila);
+    if (loc.postcode) setPostCode(loc.postcode);
+    try {
+      await persistCardToDatabase({
+        address: loc.address,
+        zila: loc.zila || selectedZila,
+        post_code: loc.postcode || postCode,
+        division: loc.division || "Dhaka",
+        upazila: loc.upazila || "",
+      });
+    } catch {}
+  };
+
+  // 1-Click Instant Activation persisted to PostgreSQL
+  const handleSkipAndActivate = async () => {
+    const newNum = cardNumber || generateCardNumber();
+    setIsActivating(true);
+    try {
+      const saved = await persistCardToDatabase({ card_number: newNum, is_activated: true });
+      setCardNumber(saved.card_number || newNum);
+      setHealthPassActivated(patientId, true);
+      setIsActivated(true);
+      toast.success("Oxpecker HealthPass activated & saved in database!");
+      if (onProfileUpdated) onProfileUpdated();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to activate HealthPass.");
+    } finally {
+      setIsActivating(false);
+    }
+  };
+
+  // Confirm and Save Card Info to PostgreSQL
   const handleSaveCardInfo = async () => {
     setIsSavingChanges(true);
     try {
-      const nowStr = new Date().toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-
-      let currentImage = userData.image;
-      try {
-        const existingCard = localStorage.getItem(`hp_card_${patientId}`);
-        if (existingCard) {
-          const parsed = JSON.parse(existingCard);
-          if (parsed.patient_image && !currentImage) currentImage = parsed.patient_image;
-        }
-      } catch {}
-
-      const cardOverride = {
-        address,
-        zila: selectedZila,
-        post_code: postCode,
-        division: "Dhaka",
-        patient_image: currentImage || undefined,
-        personal_phone: personalPhone,
-        personal_has_whatsapp: personalHasWhatsApp,
-        emergency_contact_name: emergencyName,
-        emergency_contact_phone: emergencyPhone,
-        emergency_contact_relation: emergencyRelation,
-        emergency_has_whatsapp: emergencyHasWhatsApp,
-        nid_number: nidNumber,
-        marital_status: maritalStatus,
-        card_number: cardNumber,
-        last_location_sync: `${nowStr}, ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-      };
-
-      localStorage.setItem(`hp_card_${patientId}`, JSON.stringify(cardOverride));
-
-      const updatedLoc = {
-        address,
-        zila: selectedZila,
-        post_code: postCode,
-        division: "Dhaka",
-        last_location_sync: nowStr,
-      };
-      localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-
-      // Sync address and personal phone to user profile
-      await apiUpdateProfile({
-        id: patientId,
-        address,
-        phone: personalPhone,
-      }).catch(() => {});
-
+      const saved = await persistCardToDatabase();
+      if (saved.nid_number !== undefined) setNidNumber(saved.nid_number || "");
+      if (saved.personal_phone !== undefined) setPersonalPhone(saved.personal_phone || "");
+      if (saved.address !== undefined) setAddress(saved.address || "");
       setIsEditingCard(false);
-      toast.success("🎉 Card information confirmed & updated successfully!", { icon: "✅" });
+      toast.success("Card information saved to database!");
       if (onProfileUpdated) onProfileUpdated();
-    } catch {
-      toast.error("Failed to save card updates.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save card updates.");
     } finally {
       setIsSavingChanges(false);
     }
   };
 
-  // Full Activation Flow
+  // Full Activation Flow persisted to PostgreSQL
   const handleActivate = async () => {
     setIsActivating(true);
-
-    const newNum = generateCardNumber();
-    setCardNumber(newNum);
-    setHealthPassActivated(patientId, true);
-
-    const nowStr = new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    let currentImage = userData.image;
     try {
-      const existingCard = localStorage.getItem(`hp_card_${patientId}`);
-      if (existingCard) {
-        const parsed = JSON.parse(existingCard);
-        if (parsed.patient_image && !currentImage) currentImage = parsed.patient_image;
-      }
-    } catch {}
-
-    const cardOverride = {
-      address,
-      zila: selectedZila,
-      post_code: postCode,
-      division: "Dhaka",
-      patient_image: currentImage || undefined,
-      personal_phone: personalPhone,
-      personal_has_whatsapp: personalHasWhatsApp,
-      emergency_contact_name: emergencyName,
-      emergency_contact_phone: emergencyPhone,
-      emergency_contact_relation: emergencyRelation,
-      emergency_has_whatsapp: emergencyHasWhatsApp,
-      nid_number: nidNumber,
-      marital_status: maritalStatus,
-      card_number: newNum,
-      last_location_sync: `${nowStr}, ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-    };
-    localStorage.setItem(`hp_card_${patientId}`, JSON.stringify(cardOverride));
-
-    const updatedLoc = {
-      address,
-      zila: selectedZila,
-      post_code: postCode,
-      division: "Dhaka",
-      last_location_sync: nowStr,
-    };
-    localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-
-    setIsActivated(true);
-    setIsActivating(false);
-
-    toast.success("🎉 Your Oxpecker HealthPass Smart Card is now verified & active!");
-    if (onProfileUpdated) onProfileUpdated();
+      const newNum = cardNumber || generateCardNumber();
+      const saved = await persistCardToDatabase({ card_number: newNum, is_activated: true });
+      setCardNumber(saved.card_number || newNum);
+      setHealthPassActivated(patientId, true);
+      setIsActivated(true);
+      toast.success("Your Oxpecker HealthPass Smart Card is now verified & saved!");
+      if (onProfileUpdated) onProfileUpdated();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to activate HealthPass card.");
+    } finally {
+      setIsActivating(false);
+    }
   };
 
   return (

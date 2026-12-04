@@ -80,7 +80,7 @@ async function compressAvatarFile(file: File): Promise<string> {
 }
 
 export default function PatientProfilePage() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, refreshUser } = useAuth();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<TimelineFilter>("all");
@@ -129,7 +129,7 @@ export default function PatientProfilePage() {
 
   const loadPatient360 = useCallback(async () => {
     try {
-      const res = await fetch("/api/patient/360", { credentials: "include" });
+      const res = await fetch("/api/patient/360", { credentials: "include", cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setData(json);
@@ -151,10 +151,10 @@ export default function PatientProfilePage() {
     if (!file) return;
     try {
       const compressed = await compressAvatarFile(file);
-      setEditForm((prev) => ({ ...prev, photoUrl: compressed }));
       const res = await fetch("/api/patient/360", {
         method: "PATCH",
         credentials: "include",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mrn: data?.patient?.mrn,
@@ -162,33 +162,35 @@ export default function PatientProfilePage() {
           photoUrl: compressed,
         }),
       });
-      if (res.ok) {
-        const updated = await res.json();
-        setData(updated);
-        if (user) updateUser({ ...user, image: compressed });
-        toast.success("Profile photo updated & synced to Patient 360° Vault.");
-      } else {
-        setData((prev: any) =>
-          prev ? { ...prev, patient: { ...prev.patient, photoUrl: compressed } } : prev
-        );
-        toast.info("Photo preview updated (sign in to persist to PostgreSQL).");
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(payload?.error || "Failed to persist profile photo.");
       }
-    } catch {
-      toast.error("Could not process uploaded image.");
+      setData(payload);
+      setEditForm((prev) => ({ ...prev, photoUrl: compressed }));
+      await refreshUser();
+      toast.success("Profile photo updated & synced to PostgreSQL!");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not upload and save image.");
     }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editForm.name || editForm.name.trim().length < 2) {
+      toast.error("Patient name must be at least 2 characters.");
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/patient/360", {
         method: "PATCH",
         credentials: "include",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mrn: data?.patient?.mrn,
-          name: editForm.name,
+          name: editForm.name.trim(),
           phone: editForm.phone,
           age: editForm.age ? Number(editForm.age) : undefined,
           gender: editForm.gender,
@@ -213,14 +215,20 @@ export default function PatientProfilePage() {
           },
         }),
       });
-      if (!res.ok) throw new Error("Failed to save profile");
-      const updated = await res.json();
+      const updated = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(updated?.error || "Failed to save profile.");
+      }
       setData(updated);
       hydrateEditForm(updated.patient);
+      if (user && updated.patient?.name) {
+        updateUser({ ...user, name: updated.patient.name, image: updated.patient.photoUrl || user.image });
+      }
+      await refreshUser();
       setIsEditing(false);
       toast.success("Clinical vitals, BMI & Patient 360° profile saved!");
-    } catch {
-      toast.error("Please sign in to save permanent edits.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save changes.");
     } finally {
       setSaving(false);
     }

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast, Toaster } from "sonner";
+import { apiGetProfile, apiUpdateProfile } from "@/lib/api";
 
 export default function EducationSettingsPage() {
   // --- BMDC Verification State ---
@@ -22,24 +23,22 @@ export default function EducationSettingsPage() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [newEducation, setNewEducation] = useState({ degree: "", institution: "", year: "" });
 
-  // Load BMDC State
+  // Load BMDC & Education from PostgreSQL
   useEffect(() => {
-    const savedBmdcStatus = localStorage.getItem('oxpecker_doc_bmdc_status');
-    if (savedBmdcStatus) setBmdcStatus(savedBmdcStatus as any);
-    const savedReg = localStorage.getItem('oxpecker_doc_bmdc');
-    if (savedReg) setBmdcReg(savedReg);
+    apiGetProfile()
+      .then((res) => {
+        const edu = res?.data?.profile?.profileMeta?.education;
+        if (Array.isArray(edu)) {
+          setEducationList(edu);
+        }
+      })
+      .catch(() => {});
 
-    fetch('/api/doctor/verify-bmdc', { credentials: 'include' })
+    fetch('/api/doctor/verify-bmdc', { credentials: 'include', cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.bmdcRegNo) {
-          setBmdcReg(data.bmdcRegNo);
-          localStorage.setItem('oxpecker_doc_bmdc', data.bmdcRegNo);
-        }
-        if (data?.bmdcStatus && data.bmdcStatus !== 'none') {
-          setBmdcStatus(data.bmdcStatus);
-          localStorage.setItem('oxpecker_doc_bmdc_status', data.bmdcStatus);
-        }
+        if (data?.bmdcRegNo) setBmdcReg(data.bmdcRegNo);
+        if (data?.bmdcStatus && data.bmdcStatus !== 'none') setBmdcStatus(data.bmdcStatus);
       })
       .catch(() => {});
   }, []);
@@ -65,45 +64,58 @@ export default function EducationSettingsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
+        cache: 'no-store',
         body: JSON.stringify({ bmdcRegNo: bmdcReg.trim() }),
       });
       const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to submit BMDC credentials.");
+      }
       const nextStatus = data?.bmdcStatus || "pending";
-      toast.success("Medical credentials submitted for verification!", { id: 'bmdc' });
       setBmdcStatus(nextStatus);
-      localStorage.setItem('oxpecker_doc_bmdc_status', nextStatus);
-      localStorage.setItem('oxpecker_doc_bmdc', bmdcReg.trim());
-    } catch {
-      toast.success("Medical credentials submitted for verification!", { id: 'bmdc' });
-      setBmdcStatus("pending");
-      localStorage.setItem('oxpecker_doc_bmdc_status', 'pending');
-      localStorage.setItem('oxpecker_doc_bmdc', bmdcReg.trim());
+      toast.success("Medical credentials saved & submitted for verification!", { id: 'bmdc' });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to submit BMDC credentials.", { id: 'bmdc' });
     }
   };
 
-  const handleAddEducation = () => {
-    if (!newEducation.degree || !newEducation.institution || !newEducation.year) {
+  const handleAddEducation = async () => {
+    if (!newEducation.degree.trim() || !newEducation.institution.trim() || !newEducation.year.trim()) {
       toast.error("Please fill in all fields.");
       return;
     }
-    
-    setEducationList([
+
+    const nextList = [
       { 
         id: `e${Date.now()}`, 
-        ...newEducation, 
+        degree: newEducation.degree.trim(),
+        institution: newEducation.institution.trim(),
+        year: newEducation.year.trim(),
         status: "Pending" 
       },
       ...educationList
-    ]);
-    
-    setNewEducation({ degree: "", institution: "", year: "" });
-    setShowAddForm(false);
-    toast.success("Education record added successfully.");
+    ];
+
+    try {
+      await apiUpdateProfile({ profileMeta: { education: nextList } });
+      setEducationList(nextList);
+      setNewEducation({ degree: "", institution: "", year: "" });
+      setShowAddForm(false);
+      toast.success("Education record saved in database.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save education record.");
+    }
   };
 
-  const handleRemoveEducation = (id: string) => {
-    setEducationList(educationList.filter(e => e.id !== id));
-    toast.success("Education record removed.");
+  const handleRemoveEducation = async (id: string) => {
+    const nextList = educationList.filter(e => e.id !== id);
+    try {
+      await apiUpdateProfile({ profileMeta: { education: nextList } });
+      setEducationList(nextList);
+      toast.success("Education record removed from database.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to remove education record.");
+    }
   };
 
   return (

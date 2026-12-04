@@ -29,20 +29,34 @@ model Organization {
 }
 
 model User {
-  id             String   @id @default(uuid())
-  email          String   @unique
-  name           String
-  passwordHash   String?
-  role           String   @default("patient") // patient, doctor, hospital, assistant, admin
-  status         String   @default("active") // active, pending, banned
-  phone          String?
-  organizationId String   @default("org-default")
-  bmdcRegNo      String?
-  bmdcStatus     String   @default("none") // none, pending, verified
-  specialty      String?
-  hospitalName   String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String   @id @default(uuid())
+  email            String   @unique
+  name             String
+  passwordHash     String?
+  role             String   @default("patient") // patient, doctor, hospital, assistant, admin
+  status           String   @default("active") // active, pending, banned
+  phone            String?
+  organizationId   String   @default("org-default")
+  bmdcRegNo        String?
+  bmdcStatus       String   @default("none") // none, pending, verified
+  specialty        String?
+  hospitalName     String?
+  avatarUrl        String?  @db.Text
+  dateOfBirth      String?
+  gender           String?
+  bloodGroup       String?
+  address          String?  @db.Text
+  nidNumber        String?
+  emergencyContact String?
+  bio              String?  @db.Text
+  qualification    String?
+  experienceYears  Int?
+  consultationFee  Float?
+  doctorId         String?
+  assistantId      String?
+  profileMeta      Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([organizationId, role])
   @@index([bmdcStatus])
@@ -64,6 +78,8 @@ model HealthPassCard {
   medications      Json?
   emergencyContact String?
   qrSignature      String?
+  photoUrl         String?  @db.Text
+  cardMeta         Json?
   isActivated      Boolean  @default(true)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -612,4 +628,21 @@ model ClinicalCareNote {
 
   @@index([organizationId, noteType])
   @@index([admissionId])
+}
+
+model HmsBed {
+  id             String   @id
+  organizationId String   @default("org-dhaka-central")
+  title          String
+  category       String
+  ward           String
+  floor          String?
+  roomNumber     String?
+  price          Float    @default(0)
+  status         String   @default("Vacant")
+  payload        Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, status])
 }

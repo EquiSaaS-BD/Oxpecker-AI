@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma, withDbTimeout } from "@/lib/prisma";
 import { requireSessionUser } from "@/lib/server-auth";
+import { INITIAL_BED_GIGS } from "@/lib/hospital-hms";
+
+export const dynamic = "force-dynamic";
 
 interface ServerHmsStore {
   bookings: any[];
@@ -78,7 +81,59 @@ export async function GET(req: Request) {
     }
 
     if (type === "beds") {
-      return NextResponse.json({ success: true, beds: serverHmsStore.beds });
+      try {
+        const orgId = user.organizationId || "org-dhaka-central";
+        let rows = await withDbTimeout(
+          prisma.hmsBed.findMany({
+            where: user.role === "admin" ? {} : { organizationId: orgId },
+            orderBy: { createdAt: "asc" },
+          }),
+          4500
+        );
+        if (rows.length === 0) {
+          for (const seedBed of INITIAL_BED_GIGS) {
+            await withDbTimeout(
+              prisma.hmsBed.upsert({
+                where: { id: seedBed.id },
+                update: {},
+                create: {
+                  id: seedBed.id,
+                  organizationId: orgId,
+                  title: seedBed.title,
+                  category: seedBed.category,
+                  ward: seedBed.ward,
+                  floor: seedBed.floor || null,
+                  roomNumber: seedBed.roomNumber || null,
+                  price: Number(seedBed.price || 0),
+                  status: seedBed.status,
+                  payload: seedBed as any,
+                },
+              }),
+              3000
+            );
+          }
+          rows = await withDbTimeout(
+            prisma.hmsBed.findMany({
+              where: user.role === "admin" ? {} : { organizationId: orgId },
+              orderBy: { createdAt: "asc" },
+            }),
+            4500
+          );
+        }
+        return NextResponse.json(
+          {
+            success: true,
+            beds: rows.map((r) => ({ ...(r.payload as any), id: r.id, status: r.status })),
+            source: "database",
+          },
+          { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err?.message || "Failed to load beds from database." },
+          { status: 500 }
+        );
+      }
     }
 
     return NextResponse.json({
@@ -299,13 +354,90 @@ export async function POST(req: Request) {
     }
 
     if (action === "save_bed") {
-      const idx = serverHmsStore.beds.findIndex((bd) => bd.id === payload.id);
-      if (idx >= 0) {
-        serverHmsStore.beds[idx] = { ...serverHmsStore.beds[idx], ...payload };
-      } else {
-        serverHmsStore.beds.unshift(payload);
+      const id = String(payload.id || "").trim();
+      const title = String(payload.title || "").trim();
+      const price = Number(payload.price);
+      if (!id || title.length < 2 || !Number.isFinite(price) || price < 0) {
+        return NextResponse.json(
+          { error: "Bed ID, valid suite title, and non-negative price are required." },
+          { status: 400 }
+        );
       }
-      return NextResponse.json({ success: true, message: "Bed synchronized to database", bed: payload });
+      const savedRow = await withDbTimeout(
+        prisma.hmsBed.upsert({
+          where: { id },
+          update: {
+            organizationId: orgId,
+            title,
+            category: String(payload.category || "General Ward"),
+            ward: String(payload.ward || "Inpatient Wing"),
+            floor: payload.floor ? String(payload.floor) : null,
+            roomNumber: payload.roomNumber ? String(payload.roomNumber) : null,
+            price,
+            status: String(payload.status || "Vacant"),
+            payload: payload as any,
+          },
+          create: {
+            id,
+            organizationId: orgId,
+            title,
+            category: String(payload.category || "General Ward"),
+            ward: String(payload.ward || "Inpatient Wing"),
+            floor: payload.floor ? String(payload.floor) : null,
+            roomNumber: payload.roomNumber ? String(payload.roomNumber) : null,
+            price,
+            status: String(payload.status || "Vacant"),
+            payload: payload as any,
+          },
+        }),
+        4500
+      );
+      return NextResponse.json({
+        success: true,
+        message: "Bed saved to database",
+        bed: { ...(savedRow.payload as any), id: savedRow.id, status: savedRow.status },
+      });
+    }
+
+    if (action === "update_bed_status") {
+      const bedId = String(payload.bedId || payload.id || "").trim();
+      const status = String(payload.status || "").trim();
+      if (!bedId || !status) {
+        return NextResponse.json({ error: "Bed ID and status are required." }, { status: 400 });
+      }
+      const existing = await withDbTimeout(
+        prisma.hmsBed.findUnique({ where: { id: bedId } }),
+        3500
+      );
+      if (!existing) {
+        return NextResponse.json({ error: `Bed ${bedId} not found in database.` }, { status: 404 });
+      }
+      const nextPayload = {
+        ...(existing.payload as any),
+        status,
+        currentPatientName: status === "Occupied" ? (payload.patientName || (existing.payload as any)?.currentPatientName) : undefined,
+        currentPatientId: status === "Occupied" ? (payload.patientId || (existing.payload as any)?.currentPatientId) : undefined,
+      };
+      await withDbTimeout(
+        prisma.hmsBed.update({
+          where: { id: bedId },
+          data: { status, payload: nextPayload as any },
+        }),
+        4500
+      );
+      return NextResponse.json({ success: true, bed: nextPayload });
+    }
+
+    if (action === "delete_bed") {
+      const bedId = String(payload.id || "").trim();
+      if (!bedId) {
+        return NextResponse.json({ error: "Bed ID is required." }, { status: 400 });
+      }
+      await withDbTimeout(
+        prisma.hmsBed.delete({ where: { id: bedId } }),
+        4500
+      );
+      return NextResponse.json({ success: true, id: bedId });
     }
 
     return NextResponse.json({ error: "Unrecognized HMS action" }, { status: 400 });

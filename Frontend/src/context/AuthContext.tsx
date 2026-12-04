@@ -1,16 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import type { User } from "@supabase/supabase-js";
 import { getRoleHomePath, getAuthorizedRedirectUrl } from "@/lib/rbac";
 import { derive12DigitAssistantCode, isValid12DigitCode } from "@/lib/doctor-assistant-link";
-import {
-  PROFILE_AVATAR_EVENT,
-  getPersistedUserAvatar,
-  saveUserAvatarEverywhere,
-} from "@/lib/profile-media";
+import { PROFILE_AVATAR_EVENT } from "@/lib/profile-media";
 
 export type UserRole = "patient" | "doctor" | "hospital" | "admin" | "assistant" | null;
 
@@ -20,31 +15,6 @@ function isSameAppUser(a?: AppUser | null, b?: AppUser | null): boolean {
   const emailA = (a.email || "").trim().toLowerCase();
   const emailB = (b.email || "").trim().toLowerCase();
   return Boolean(emailA && emailB && emailA === emailB);
-}
-
-function mergePersistedProfile(serverUser: AppUser, localFallback?: AppUser | null): AppUser {
-  const normalized = normalizeAppUser(serverUser);
-  const sameUser = isSameAppUser(normalized, localFallback);
-  const persistedImage =
-    normalized.image ||
-    getPersistedUserAvatar(normalized.id, normalized.email) ||
-    (sameUser ? localFallback?.image : undefined) ||
-    undefined;
-
-  if (!sameUser || !localFallback) {
-    return persistedImage ? { ...normalized, image: persistedImage } : normalized;
-  }
-
-  return {
-    ...normalized,
-    image: persistedImage,
-    phone: normalized.phone || localFallback.phone,
-    date_of_birth: normalized.date_of_birth || localFallback.date_of_birth,
-    gender: normalized.gender || localFallback.gender,
-    blood_group: normalized.blood_group || localFallback.blood_group,
-    address: normalized.address || localFallback.address,
-    hospital_name: normalized.hospital_name || localFallback.hospital_name,
-  };
 }
 
 function normalizeAppUser(u: AppUser): AppUser {
@@ -57,6 +27,42 @@ function normalizeAppUser(u: AppUser): AppUser {
   return u;
 }
 
+function mergePersistedProfile(serverUser: AppUser, localFallback?: AppUser | null): AppUser {
+  const normalized = normalizeAppUser(serverUser);
+  const sameUser = isSameAppUser(normalized, localFallback);
+
+  if (!sameUser || !localFallback) {
+    return normalized;
+  }
+
+  // Server/DB fields ALWAYS take precedence over cached fallback.
+  return {
+    ...localFallback,
+    ...normalized,
+    name: normalized.name ?? localFallback.name,
+    image: normalized.image !== undefined ? normalized.image : localFallback.image,
+    phone: normalized.phone !== undefined ? normalized.phone : localFallback.phone,
+    date_of_birth:
+      normalized.date_of_birth !== undefined
+        ? normalized.date_of_birth
+        : localFallback.date_of_birth,
+    gender: normalized.gender !== undefined ? normalized.gender : localFallback.gender,
+    blood_group:
+      normalized.blood_group !== undefined ? normalized.blood_group : localFallback.blood_group,
+    address: normalized.address !== undefined ? normalized.address : localFallback.address,
+    hospital_name:
+      normalized.hospital_name !== undefined
+        ? normalized.hospital_name
+        : localFallback.hospital_name,
+    specialty:
+      normalized.specialty !== undefined ? normalized.specialty : localFallback.specialty,
+    profileMeta:
+      normalized.profileMeta !== undefined
+        ? normalized.profileMeta
+        : localFallback.profileMeta,
+  };
+}
+
 export interface AppUser {
   id: string;
   name: string;
@@ -67,11 +73,21 @@ export interface AppUser {
   gender?: string;
   blood_group?: string;
   address?: string;
+  nid?: string;
+  emergency_contact?: string;
   hospital_name?: string;
-  image?: string;
+  specialty?: string;
+  bio?: string;
+  qualification?: string;
+  experience_years?: number;
+  consultation_fee?: number;
+  bmdcRegNo?: string;
+  bmdcStatus?: string;
+  image?: string | null;
   assistantId?: string;
   doctorId?: string;
   organizationId?: string;
+  profileMeta?: Record<string, any>;
   status?: "active" | "pending" | "banned";
 }
 
@@ -83,6 +99,7 @@ interface AuthContextType {
   logout: () => void;
   clearStaleSession: () => void;
   updateUser: (userData: AppUser) => void;
+  refreshUser: () => Promise<AppUser | null>;
   isLoading: boolean;
 }
 
@@ -110,12 +127,44 @@ function clearCachedSessionKeys() {
   localStorage.removeItem("oxpecker_token");
 }
 
+function writeCachedSession(u: AppUser) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    // Store compact user metadata in cache (avoid bloating quota if large avatar)
+    const compact = { ...u };
+    if (compact.image && compact.image.length > 200_000) {
+      compact.image = undefined;
+    }
+    localStorage.setItem("oxpecker_mock_user", JSON.stringify(compact));
+    localStorage.setItem("oxpecker_user", JSON.stringify(compact));
+    localStorage.setItem("oxpecker_last_activity", Date.now().toString());
+  } catch {}
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Authoritative server-cookie-first hydration: NEVER set isLoading=false with a non-null user
-  // until /api/auth/session confirms or sets the HttpOnly oxpecker_session cookie.
+  const refreshUser = useCallback(async (): Promise<AppUser | null> => {
+    try {
+      const res = await fetch("/api/auth/session", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (data?.authenticated && isValidCachedUser(data?.user)) {
+        const fresh = normalizeAppUser(data.user);
+        setUser(fresh);
+        writeCachedSession(fresh);
+        return fresh;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     const THIRTY_DAYS_IN_MS = 30 * 24 * 60 * 60 * 1000;
@@ -123,20 +172,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async function verifyServerSession() {
       let cachedParsed: AppUser | null = null;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 6000);
 
       try {
-        // 1. Inspect and validate any localStorage expiry timestamps first
         if (typeof localStorage !== "undefined") {
           const savedUser = localStorage.getItem("oxpecker_mock_user");
           const lastActivity = localStorage.getItem("oxpecker_last_activity");
           const sessionExpiry = localStorage.getItem("oxpecker_session_expiry");
 
           const isExpiredByActivity =
-            !!lastActivity && Number.isFinite(parseInt(lastActivity, 10)) &&
+            !!lastActivity &&
+            Number.isFinite(parseInt(lastActivity, 10)) &&
             Date.now() - parseInt(lastActivity, 10) > THIRTY_DAYS_IN_MS;
           const isExpiredByTimestamp =
-            !!sessionExpiry && Number.isFinite(parseInt(sessionExpiry, 10)) &&
+            !!sessionExpiry &&
+            Number.isFinite(parseInt(sessionExpiry, 10)) &&
             Date.now() > parseInt(sessionExpiry, 10);
 
           if (isExpiredByActivity || isExpiredByTimestamp) {
@@ -155,15 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // Instant optimistic hydration on non-auth routes (middleware already verified HttpOnly cookie)
-        const pathname = typeof window !== "undefined" ? window.location.pathname : "";
-        const isAuthPage = pathname === "/login" || pathname.startsWith("/register");
-        if (cachedParsed && !isAuthPage && active) {
-          setUser(cachedParsed);
-          setIsLoading(false);
-        }
-
-        // 2. Check authoritative HttpOnly session cookie on server
+        // Authoritative server check FIRST so stale local cache never wins over PostgreSQL
         const res = await fetch("/api/auth/session", {
           credentials: "include",
           cache: "no-store",
@@ -173,21 +215,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data = await res.json().catch(() => null);
           if (active && data?.authenticated && isValidCachedUser(data?.user)) {
-            const hydratedUser = mergePersistedProfile(data.user, cachedParsed);
+            const hydratedUser = normalizeAppUser(data.user);
             setUser(hydratedUser);
-            if (typeof localStorage !== "undefined") {
-              localStorage.setItem("oxpecker_mock_user", JSON.stringify(hydratedUser));
-              localStorage.setItem("oxpecker_user", JSON.stringify(hydratedUser));
-              localStorage.setItem("oxpecker_last_activity", Date.now().toString());
-            }
+            writeCachedSession(hydratedUser);
             return;
           }
         }
 
-        // 3. No active server cookie yet — handle cached user strictly without cookie desync
+        // Fallback cookie sync only if no active server cookie yet and cached user exists
         if (cachedParsed) {
           if (cachedParsed.role === "admin") {
-            // /api/auth/session rejects unauthenticated admin sessionSync with 403; never keep stale client admin state
             clearCachedSessionKeys();
             if (active) setUser(null);
             return;
@@ -197,17 +234,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            cache: "no-store",
             signal: controller.signal,
             body: JSON.stringify({ sessionSync: true, user: cachedParsed }),
           });
 
           if (syncRes.ok) {
-            if (active) setUser(cachedParsed);
-            if (typeof localStorage !== "undefined") {
-              localStorage.setItem("oxpecker_mock_user", JSON.stringify(cachedParsed));
-              localStorage.setItem("oxpecker_user", JSON.stringify(cachedParsed));
-              localStorage.setItem("oxpecker_last_activity", Date.now().toString());
-            }
+            const syncData = await syncRes.json().catch(() => null);
+            const authoritative = isValidCachedUser(syncData?.user)
+              ? normalizeAppUser(syncData.user)
+              : cachedParsed;
+            if (active) setUser(authoritative);
+            writeCachedSession(authoritative);
           } else {
             clearCachedSessionKeys();
             if (active) setUser(null);
@@ -217,7 +255,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (active) setUser(null);
       } catch {
-        // Offline fallback only when genuinely offline and non-admin
         if (
           active &&
           typeof navigator !== "undefined" &&
@@ -241,26 +278,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // ── Cross-Tab Session Synchronization ─────────────────────────
-  // If the user logs out or switches role in another tab, this tab
-  // immediately reflects the change — preventing cross-role confusion.
+  // Cross-Tab & Avatar Event Synchronization
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === "oxpecker_mock_user") {
         if (e.newValue === null) {
-          // Logged out in another tab
           setUser(null);
         } else {
           try {
             const updated = JSON.parse(e.newValue) as AppUser;
-            // If the role changed, force a reload to reset all guards
             if (user && updated.role !== user.role) {
               window.location.href = getRoleHomePath(updated.role);
               return;
             }
             setUser(updated);
           } catch {
-            // Corrupted value — log out
             setUser(null);
           }
         }
@@ -269,15 +301,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     window.addEventListener("storage", handleStorageChange);
     const handleAvatarUpdated = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ id?: string | null; email?: string | null; image?: string }>).detail;
-      if (!detail?.image) return;
+      const detail = (ev as CustomEvent<{ id?: string | null; email?: string | null; image?: string | null }>).detail;
+      if (!detail) return;
       setUser((prev) => {
         if (!prev) return prev;
         const emailMatch =
           detail.email && prev.email && prev.email.trim().toLowerCase() === detail.email.trim().toLowerCase();
         const idMatch = detail.id && prev.id === detail.id;
         if (idMatch || emailMatch) {
-          return { ...prev, image: detail.image };
+          return { ...prev, image: detail.image ?? null };
         }
         return prev;
       });
@@ -297,37 +329,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const switchingUser = Boolean(user && !isSameAppUser(userData, user));
-    const normalized = mergePersistedProfile(userData, user);
-    if (normalized.image) {
-      saveUserAvatarEverywhere({ id: normalized.id, email: normalized.email, image: normalized.image });
-    }
+    const normalized = normalizeAppUser(userData);
     setUser(normalized);
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("oxpecker_mock_user", JSON.stringify(normalized));
-      localStorage.setItem("oxpecker_user", JSON.stringify(normalized));
-      localStorage.setItem("oxpecker_last_activity", Date.now().toString());
-    }
+    writeCachedSession(normalized);
 
     if (!options?.cookieAlreadySet) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2500);
+      const timer = setTimeout(() => controller.abort(), 3500);
       try {
         await fetch("/api/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
+          cache: "no-store",
           signal: controller.signal,
           body: JSON.stringify({ sessionSync: true, user: normalized }),
         });
       } catch {
-        // Proceed with client state if session sync timed out
       } finally {
         clearTimeout(timer);
       }
     }
 
-    // ── RBAC-Validated Redirect ─────────────────────────────────
-    // Ensure HttpOnly cookie is written before navigating so middleware does not bounce to /login
     const storedRedirect =
       typeof window !== "undefined" ? sessionStorage.getItem("redirect_after_login") : null;
     const queryRedirect =
@@ -338,10 +361,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const safeTarget = getAuthorizedRedirectUrl(
-      switchingUser ? null : (storedRedirect || queryRedirect),
+      switchingUser ? null : storedRedirect || queryRedirect,
       normalized.role
     );
     if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("oxpecker:nav-start"));
       window.location.replace(safeTarget);
     } else {
       router.replace(safeTarget);
@@ -371,6 +395,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     if (typeof window !== "undefined") {
       (window as any).__OXPECKER_LOGGING_OUT__ = true;
+      window.dispatchEvent(new CustomEvent("oxpecker:nav-start"));
     }
     setUser(null);
     clearAllClientAuthStorage();
@@ -391,7 +416,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.clear();
     }
-    // Hard refresh/redirect to /login to completely eradicate lingering client caches
     if (typeof window !== "undefined") {
       window.location.href = "/login";
     } else {
@@ -401,21 +425,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateUser = (userData: AppUser) => {
     const normalized = mergePersistedProfile(userData, user);
-    if (normalized.image) {
-      saveUserAvatarEverywhere({
-        id: normalized.id,
-        email: normalized.email,
-        image: normalized.image,
-      });
-    }
     setUser(normalized);
-    localStorage.setItem("oxpecker_mock_user", JSON.stringify(normalized));
-    localStorage.setItem("oxpecker_user", JSON.stringify(normalized));
-    localStorage.setItem("oxpecker_last_activity", Date.now().toString());
+    writeCachedSession(normalized);
   };
 
   return (
-    <AuthContext.Provider value={{ user, role: user?.role || null, isAuthenticated: !!user, login, logout, clearStaleSession, updateUser, isLoading }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        role: user?.role || null,
+        isAuthenticated: !!user,
+        login,
+        logout,
+        clearStaleSession,
+        updateUser,
+        refreshUser,
+        isLoading,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

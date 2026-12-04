@@ -32,10 +32,18 @@ export interface RegisteredServerUser {
   doctorId?: string;
   assistantId?: string;
   bmdcRegNo?: string;
+  bmdcStatus?: string;
+  nid?: string;
+  emergency_contact?: string;
+  bio?: string;
+  qualification?: string;
+  experience_years?: number;
+  consultation_fee?: number;
   date_of_birth?: string;
   gender?: string;
   blood_group?: string;
   image?: string;
+  profileMeta?: Record<string, any>;
   status: "active" | "pending" | "banned";
   createdAt?: string;
 }
@@ -209,6 +217,185 @@ async function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null
   ]);
 }
 
+function mapPrismaUserToServerUser(dbUser: any): RegisteredServerUser {
+  const role = (dbUser.role as NonNullable<UserRole>) || "patient";
+  return {
+    id: dbUser.id,
+    name: dbUser.name,
+    email: normalizeEmail(dbUser.email),
+    role,
+    organizationId: dbUser.organizationId || "org-default",
+    passwordHash: dbUser.passwordHash || undefined,
+    phone: dbUser.phone || undefined,
+    address: dbUser.address || undefined,
+    specialty: dbUser.specialty || undefined,
+    hospital_name: dbUser.hospitalName || undefined,
+    doctorId: dbUser.doctorId || undefined,
+    assistantId:
+      dbUser.assistantId ||
+      (role === "assistant" ? derive12DigitAssistantCode(dbUser.id || dbUser.email) : undefined),
+    bmdcRegNo: dbUser.bmdcRegNo || undefined,
+    bmdcStatus: dbUser.bmdcStatus || undefined,
+    nid: dbUser.nidNumber || undefined,
+    emergency_contact: dbUser.emergencyContact || undefined,
+    bio: dbUser.bio || undefined,
+    qualification: dbUser.qualification || undefined,
+    experience_years: dbUser.experienceYears ?? undefined,
+    consultation_fee: dbUser.consultationFee ?? undefined,
+    date_of_birth: dbUser.dateOfBirth || undefined,
+    gender: dbUser.gender || undefined,
+    blood_group: dbUser.bloodGroup || undefined,
+    image: dbUser.avatarUrl || undefined,
+    profileMeta:
+      dbUser.profileMeta && typeof dbUser.profileMeta === "object"
+        ? (dbUser.profileMeta as Record<string, any>)
+        : undefined,
+    status: (dbUser.status as "active" | "pending" | "banned") || "active",
+    createdAt: dbUser.createdAt ? new Date(dbUser.createdAt).toISOString() : undefined,
+  };
+}
+
+export function stripSensitiveUserFields(user: RegisteredServerUser): Omit<RegisteredServerUser, "passwordHash"> {
+  const { passwordHash: _ignored, ...safe } = user;
+  return safe;
+}
+
+function getSeedDefaultsForDb(seeded: SeedDemoAccount) {
+  const base = {
+    id: seeded.id,
+    email: seeded.email,
+    name: seeded.name,
+    passwordHash: seeded.passwordSha256,
+    role: seeded.role,
+    status: "active",
+    phone: seeded.phone || null,
+    organizationId: seeded.organizationId || "org-default",
+    specialty: seeded.specialty || null,
+    hospitalName: seeded.hospital_name || null,
+    doctorId: seeded.doctorId || null,
+    assistantId: seeded.assistantId || null,
+  };
+  if (seeded.email === "patient@oxpecker.ai") {
+    return {
+      ...base,
+      dateOfBirth: "1974-04-12",
+      gender: "Male",
+      bloodGroup: "A+",
+      address: "House 42, Road 9/A, Dhanmondi, Dhaka",
+      nidNumber: "1974 2698 4401 2390",
+      emergencyContact: "Fatema Begum",
+    };
+  }
+  if (seeded.email === "doctor@oxpecker.ai") {
+    return {
+      ...base,
+      gender: "Male",
+      specialty: "Cardiology",
+      qualification: "MBBS, FCPS, MD",
+      consultationFee: 1500,
+    };
+  }
+  if (seeded.email === "hospital@oxpecker.ai") {
+    return {
+      ...base,
+      address: "Road 27, Dhanmondi, Dhaka-1209",
+    };
+  }
+  if (seeded.email === "assistant@oxpecker.ai") {
+    return {
+      ...base,
+      address: "Dhaka, Bangladesh",
+    };
+  }
+  return base;
+}
+
+export async function getOrProvisionDbUserByEmail(
+  rawEmail: string,
+  fallbackSession?: { id?: string; name?: string; role?: UserRole; organizationId?: string; doctorId?: string; assistantId?: string }
+): Promise<RegisteredServerUser | null> {
+  const email = normalizeEmail(rawEmail);
+  if (!email) return null;
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const existing = await withDbTimeout(
+        prisma.user.findUnique({ where: { email } }),
+        4500
+      );
+      if (existing) {
+        return mapPrismaUserToServerUser(existing);
+      }
+
+      const seeded = SEEDED_DEMO_ACCOUNTS[email];
+      if (seeded) {
+        const created = await withDbTimeout(
+          prisma.user.upsert({
+            where: { email },
+            update: {},
+            create: getSeedDefaultsForDb(seeded),
+          }),
+          4500
+        );
+        return mapPrismaUserToServerUser(created);
+      }
+
+      const mem = getRegisteredUserMap().get(email);
+      if (mem || fallbackSession?.id) {
+        const source = mem || fallbackSession!;
+        const role = (source.role as NonNullable<UserRole>) || "patient";
+        const created = await withDbTimeout(
+          prisma.user.upsert({
+            where: { email },
+            update: {},
+            create: {
+              id: source.id || `usr-${Date.now()}`,
+              email,
+              name: source.name || email.split("@")[0] || "Oxpecker User",
+              role,
+              status: "active",
+              organizationId: source.organizationId || "org-default",
+              passwordHash: mem?.passwordHash || null,
+              phone: mem?.phone || null,
+              address: mem?.address || null,
+              specialty: mem?.specialty || null,
+              hospitalName: mem?.hospital_name || null,
+              doctorId: mem?.doctorId || fallbackSession?.doctorId || null,
+              assistantId: mem?.assistantId || fallbackSession?.assistantId || null,
+            },
+          }),
+          4500
+        );
+        return mapPrismaUserToServerUser(created);
+      }
+    } catch {
+      // Fall through to memory/seeded only if DB itself failed
+    }
+  }
+
+  const mem = getRegisteredUserMap().get(email);
+  if (mem) return mem;
+  const seeded = SEEDED_DEMO_ACCOUNTS[email];
+  if (seeded) {
+    return {
+      ...getSeedDefaultsForDb(seeded),
+      id: seeded.id,
+      name: seeded.name,
+      email: seeded.email,
+      role: seeded.role,
+      organizationId: seeded.organizationId,
+      passwordHash: seeded.passwordSha256,
+      phone: seeded.phone,
+      doctorId: seeded.doctorId,
+      assistantId: seeded.assistantId,
+      specialty: seeded.specialty,
+      hospital_name: seeded.hospital_name,
+      status: "active",
+    };
+  }
+  return null;
+}
+
 export async function findAccountByEmail(rawEmail: string): Promise<{
   exists: boolean;
   source?: "seeded" | "memory" | "prisma" | "supabase";
@@ -217,7 +404,26 @@ export async function findAccountByEmail(rawEmail: string): Promise<{
   const email = normalizeEmail(rawEmail);
   if (!email) return { exists: false };
 
-  // 1. Seeded demo accounts
+  // 1. Authoritative PostgreSQL Prisma User table FIRST (so saved DB edits always win over static defaults)
+  if (process.env.DATABASE_URL) {
+    try {
+      const dbUser = await withDbTimeout(
+        prisma.user.findUnique({ where: { email } }),
+        4500
+      );
+      if (dbUser) {
+        return {
+          exists: true,
+          source: "prisma",
+          user: mapPrismaUserToServerUser(dbUser),
+        };
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
+  // 2. Seeded demo accounts (used to auto-provision DB on first login/lookup)
   const seeded = SEEDED_DEMO_ACCOUNTS[email];
   if (seeded) {
     return {
@@ -240,48 +446,13 @@ export async function findAccountByEmail(rawEmail: string): Promise<{
     };
   }
 
-  // 2. Server fallback registry (instant in-process check)
+  // 3. Server fallback registry (in-process check)
   const mem = getRegisteredUserMap().get(email);
   if (mem) {
     return { exists: true, source: "memory", user: mem };
   }
 
-  // 3. Prisma User table
-  if (process.env.DATABASE_URL) {
-    try {
-      const dbUser = await withDbTimeout(
-        prisma.user.findUnique({ where: { email } }),
-        1200
-      );
-      if (dbUser) {
-        return {
-          exists: true,
-          source: "prisma",
-          user: {
-            id: dbUser.id,
-            name: dbUser.name,
-            email: dbUser.email,
-            role: (dbUser.role as NonNullable<UserRole>) || "patient",
-            organizationId: dbUser.organizationId || "org-default",
-            passwordHash: dbUser.passwordHash || undefined,
-            phone: dbUser.phone || undefined,
-            specialty: dbUser.specialty || undefined,
-            hospital_name: dbUser.hospitalName || undefined,
-            bmdcRegNo: dbUser.bmdcRegNo || undefined,
-            assistantId:
-              dbUser.role === "assistant"
-                ? derive12DigitAssistantCode(dbUser.id || dbUser.email)
-                : undefined,
-            status: (dbUser.status as "active" | "pending" | "banned") || "active",
-          },
-        };
-      }
-    } catch {
-      // Non-fatal fallback
-    }
-  }
-
-  // 4. Supabase profiles check (bounded by strict 1200ms timeout so it never hangs)
+  // 4. Legacy Supabase profiles check (only if configured cleanly; fast timeout)
   if (isSupabaseConfigured) {
     try {
       const sbResult = await raceTimeout(
@@ -454,9 +625,16 @@ export async function registerNewAccount(input: RegisterAccountInput): Promise<{
             bmdcStatus: typedRole === "doctor" && newUser.bmdcRegNo ? "pending" : "none",
             specialty: newUser.specialty || null,
             hospitalName: newUser.hospital_name || null,
+            avatarUrl: newUser.image || null,
+            dateOfBirth: newUser.date_of_birth || null,
+            gender: newUser.gender || null,
+            bloodGroup: newUser.blood_group || null,
+            address: newUser.address || null,
+            doctorId: newUser.doctorId || null,
+            assistantId: newUser.assistantId || null,
           },
         }),
-        1500
+        4500
       );
     } catch (err: any) {
       // Unique constraint catch (P2002)

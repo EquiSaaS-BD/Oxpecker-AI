@@ -169,8 +169,12 @@ export function HospitalHeader({ onMenuClick }: HospitalHeaderProps) {
                 Verified
               </p>
             </div>
-            <div className="w-9 h-9 rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-700 font-bold text-sm">
-              {user?.name?.charAt(0) || user?.hospital_name?.charAt(0) || "H"}
+            <div className="w-9 h-9 rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-700 font-bold text-sm overflow-hidden relative shrink-0">
+              {user?.image ? (
+                <Image src={user.image} alt={user?.hospital_name || user?.name || "Hospital"} fill sizes="36px" className="object-cover" />
+              ) : (
+                user?.name?.charAt(0) || user?.hospital_name?.charAt(0) || "H"
+              )}
             </div>
             <ChevronDown size={14} className={`text-slate-500 hidden sm:block transition-transform duration-200 ${showProfileMenu ? "rotate-180" : ""}`} />
           </button>

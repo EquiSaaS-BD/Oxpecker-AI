@@ -91,7 +91,7 @@ function LoginForm() {
     setLoginError(null);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
       const lowerEmail = email.toLowerCase().trim();

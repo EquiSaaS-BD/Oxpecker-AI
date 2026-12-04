@@ -44,7 +44,7 @@ export default function HealthCardPage() {
   const [isLocating, setIsLocating] = useState(false);
   const [showDistrictPicker, setShowDistrictPicker] = useState(false);
 
-  // Load existing card
+  // Load authoritative card from PostgreSQL API
   useEffect(() => {
     async function load() {
       if (!user) {
@@ -55,63 +55,32 @@ export default function HealthCardPage() {
       }
       setIsLoading(true);
       try {
+        const res = await fetch("/api/healthpass/card", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.card) {
+            setCard({
+              ...json.card,
+              patient_name: user.name || json.card.patient_name,
+              english_name: (user.name || json.card.patient_name || "").toUpperCase(),
+              patient_image: user.image ?? json.card.patient_image ?? null,
+            });
+            setVisits(Array.isArray(json.visits) ? json.visits : MOCK_MEDICAL_VISITS);
+            setIsLoading(false);
+            return;
+          }
+        }
         const result = await getHealthCard(user.id);
         if (result?.card) {
-          // Check if local location or custom card overrides exist
-          const savedLoc = localStorage.getItem(`hp_location_${user.id}`);
-          let locData: any = {};
-          if (savedLoc) {
-            try {
-              locData = JSON.parse(savedLoc);
-            } catch {}
-          }
-
-          const savedCustom = localStorage.getItem(`hp_card_${user.id}`);
-          let customCardData: any = {};
-          if (savedCustom) {
-            try {
-              customCardData = JSON.parse(savedCustom);
-            } catch {}
-          }
-
-          const storedUser = typeof window !== "undefined" ? (() => {
-            try {
-              return JSON.parse(localStorage.getItem("oxpecker_mock_user") || localStorage.getItem("oxpecker_user") || "{}");
-            } catch { return {}; }
-          })() : {};
-
-          const effectivePhoto =
-            user.image ||
-            getPersistedUserAvatar(user.id, user.email) ||
-            customCardData.patient_image ||
-            storedUser.image ||
-            result.card.patient_image ||
-            null;
-
-          const mergedCard = {
+          setCard({
             ...result.card,
-            ...locData,
-            ...customCardData,
-            patient_name: customCardData.patient_name || user.name || result.card.patient_name,
-            english_name: customCardData.english_name || (user.name ? user.name.toUpperCase() : result.card.english_name),
-            blood_group: customCardData.blood_group || user.blood_group || result.card.blood_group,
-            gender: customCardData.gender || user.gender || result.card.gender,
-            date_of_birth: customCardData.date_of_birth || user.date_of_birth || result.card.date_of_birth,
-            patient_image: effectivePhoto,
-            personal_phone: customCardData.personal_phone || result.card.personal_phone || user.phone || "+880 1712-345678",
-            personal_has_whatsapp: customCardData.personal_has_whatsapp !== undefined
-              ? customCardData.personal_has_whatsapp
-              : (result.card.personal_has_whatsapp !== undefined ? result.card.personal_has_whatsapp : true),
-            emergency_contact_name: customCardData.emergency_contact_name || result.card.emergency_contact_name || "Fatema Begum",
-            emergency_contact_phone: customCardData.emergency_contact_phone || result.card.emergency_contact_phone || "+880 1819-876543",
-            emergency_contact_relation: customCardData.emergency_contact_relation || result.card.emergency_contact_relation || "Mother",
-            emergency_has_whatsapp: customCardData.emergency_has_whatsapp !== undefined
-              ? customCardData.emergency_has_whatsapp
-              : (result.card.emergency_has_whatsapp !== undefined ? result.card.emergency_has_whatsapp : true),
-            marital_status: customCardData.marital_status || result.card.marital_status || "Married",
-            last_doctor_visit: result.card.last_doctor_visit || (result.visits[0] ? formatDate(result.visits[0].visit_date) : "14 Oct 2026"),
-          };
-          setCard(mergedCard);
+            patient_name: user.name || result.card.patient_name,
+            english_name: (user.name || result.card.patient_name || "").toUpperCase(),
+            patient_image: user.image ?? result.card.patient_image ?? null,
+          });
           setVisits(result.visits);
         }
       } catch {
