@@ -17,8 +17,10 @@ import {
   HeartPulse,
   Plus,
   Grid,
-  PhoneCall
+  PhoneCall,
+  Phone
 } from "lucide-react";
+import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useChatHistory } from "@/context/ChatHistoryContext";
@@ -218,8 +220,18 @@ export function PatientMegaMenuNavbar() {
         </nav>
       </div>
 
-      {/* 2. User Profile Link */}
+      {/* 2. Voice Call pill (flag-gated) + User Profile Link */}
       <div className="flex items-center gap-3 shrink-0">
+        {isVoiceAssistantEnabled() && (
+          <Link
+            href="/chat?voice=1"
+            aria-label="Call"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-green-500 text-white text-xs font-extrabold shadow-sm hover:bg-green-600 active:scale-95 transition-all shrink-0"
+          >
+            <Phone size={14} strokeWidth={2.5} />
+            <span>Call</span>
+          </Link>
+        )}
         <Link
           href="/patient/profile"
           className="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200/80 transition-colors border border-slate-200/80"
