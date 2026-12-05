@@ -349,6 +349,7 @@ model Doctor {
   reviewCount     Int           @default(0)
   photoUrl        String?
   videoConsult    Boolean       @default(false)
+  gender          String? // "female" | "male" | null = not tagged yet (voice assistant preference filter)
   isActive        Boolean       @default(true)
   appointments    Appointment[]
   createdAt       DateTime      @default(now())

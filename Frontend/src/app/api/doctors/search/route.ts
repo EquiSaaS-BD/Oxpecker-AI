@@ -19,6 +19,7 @@ interface Doctor {
   reviewCount: number;
   photoUrl: string;
   videoConsult: boolean;
+  gender: string | null;
 }
 
 // ============================================
@@ -40,6 +41,7 @@ const doctors: Doctor[] = [
     reviewCount: 342,
     photoUrl: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=300&h=300&fit=crop',
     videoConsult: true,
+    gender: null,
   },
   {
     id: 'doc-002',
@@ -55,6 +57,7 @@ const doctors: Doctor[] = [
     reviewCount: 287,
     photoUrl: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=300&h=300&fit=crop',
     videoConsult: true,
+    gender: null,
   },
   {
     id: 'doc-003',
@@ -70,6 +73,7 @@ const doctors: Doctor[] = [
     reviewCount: 198,
     photoUrl: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=300&h=300&fit=crop',
     videoConsult: false,
+    gender: null,
   },
   {
     id: 'doc-004',
@@ -85,6 +89,7 @@ const doctors: Doctor[] = [
     reviewCount: 510,
     photoUrl: 'https://images.unsplash.com/photo-1594824432258-2022d4f3b14b?w=300&h=300&fit=crop',
     videoConsult: true,
+    gender: null,
   },
   {
     id: 'doc-005',
@@ -100,6 +105,7 @@ const doctors: Doctor[] = [
     reviewCount: 215,
     photoUrl: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?w=300&h=300&fit=crop',
     videoConsult: true,
+    gender: null,
   },
   {
     id: 'doc-006',
@@ -115,6 +121,7 @@ const doctors: Doctor[] = [
     reviewCount: 178,
     photoUrl: 'https://images.unsplash.com/photo-1582750433449-648ed127bb54?w=300&h=300&fit=crop',
     videoConsult: false,
+    gender: null,
   },
   {
     id: 'doc-007',
@@ -130,6 +137,7 @@ const doctors: Doctor[] = [
     reviewCount: 264,
     photoUrl: 'https://images.unsplash.com/photo-1651008376811-b90baee60c1f?w=300&h=300&fit=crop',
     videoConsult: true,
+    gender: null,
   },
   {
     id: 'doc-008',
@@ -145,6 +153,7 @@ const doctors: Doctor[] = [
     reviewCount: 132,
     photoUrl: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=300&h=300&fit=crop',
     videoConsult: true,
+    gender: null,
   },
 ];
 
@@ -184,6 +193,7 @@ export async function GET(request: NextRequest) {
       reviewCount: r.reviewCount,
       photoUrl: r.photoUrl || 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=300&h=300&fit=crop',
       videoConsult: r.videoConsult,
+      gender: r.gender ?? null,
     }));
   } catch {}
 
