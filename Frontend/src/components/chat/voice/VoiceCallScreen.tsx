@@ -150,15 +150,6 @@ const STATUS: Record<VoicePhase, { bn: string; en: string }> = {
   error: { bn: "সমস্যা হয়েছে", en: "error" },
 };
 
-/**
- * The browser's speechSynthesis voice is a ROBOT. It is never used silently:
- * the previous build fell back to it whenever /speak failed, which is exactly
- * why production sounded robotic while the logs looked healthy.
- * It may only speak when explicitly enabled for debugging, and then the screen
- * shows a "ব্রাউজার ভয়েস" badge so nobody mistakes it for the real voice.
- */
-const DEBUG_BROWSER_VOICE = process.env.NEXT_PUBLIC_VOICE_DEBUG_FALLBACK === "true";
-
 const GREEN = "#25D366";
 
 /** One round in-call control: 64px target, icon first, Bengali label under it. */
@@ -262,8 +253,6 @@ export function VoiceCallScreen({
   const [errorInfo, setErrorInfo] = useState<ErrorInfo | null>(null);
   const [emergency, setEmergency] = useState<{ condition: string; callNumber: string } | null>(null);
   const [audioFailed, setAudioFailed] = useState(false);
-  /** True only when the debug browser voice actually spoke (shows a badge). */
-  const [browserVoice, setBrowserVoice] = useState(false);
   const [webSpeechMode, setWebSpeechMode] = useState(false);
   const [inCall, setInCall] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -313,20 +302,6 @@ export function VoiceCallScreen({
   const isAbort = (err: unknown) => (err as { name?: string } | null)?.name === "AbortError";
   const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
-  /**
-   * Speak an error line through the browser voice ONLY when the debug fallback
-   * is enabled. Otherwise the error stays on screen (the panel already shows it
-   * in Bengali) — a robotic voice in a healthcare call is worse than silence.
-   */
-  const speakErrorLine = useCallback(
-    (text: string): void => {
-      if (!DEBUG_BROWSER_VOICE) return;
-      setBrowserVoice(true);
-      void audio.speakBrowser(text, "bn");
-    },
-    [audio]
-  );
-
   /** Append to the on-screen record, skipping an immediate repeat of the same line. */
   const pushLine = useCallback((role: "user" | "assistant", text: string): void => {
     const clean = text.trim();
@@ -337,6 +312,29 @@ export function VoiceCallScreen({
       return [...prev, { role, text: clean, at: Date.now() }].slice(-40);
     });
   }, []);
+
+  /** Keep system errors visible and try the configured server TTS once. */
+  const speakErrorLine = useCallback(
+    (text: string): void => {
+      pushLine("assistant", text);
+      void fetch("/api/ai/voice/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: sessionIdRef.current, text }),
+      }).then(async (res) => {
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          console.error(`[Oxpecker Voice] code=SYSTEM_NOTICE_TTS_FAILED status=${res.status} providerCode=${data.code || "unknown"}`);
+          return;
+        }
+        const outcome = await audio.play(await res.blob());
+        if (outcome !== "ended") console.warn(`[Oxpecker Voice] code=SYSTEM_NOTICE_AUDIO_${outcome.toUpperCase()}`);
+      }).catch((error) => {
+        console.error(`[Oxpecker Voice] code=SYSTEM_NOTICE_TTS_NETWORK_FAILED reason=${error instanceof Error ? error.message : String(error)}`);
+      });
+    },
+    [audio, pushLine]
+  );
 
   // Latest flow functions, reachable from stable callbacks (no stale closures).
   const flow = useRef<Record<string, (...a: any[]) => any>>({});
@@ -383,8 +381,10 @@ export function VoiceCallScreen({
           if (res.ok) {
             const o = await audio.play(await res.blob());
             if (o !== "error") return o;
+            console.error(`[Oxpecker Voice] code=TTS_AUDIO_PLAYBACK_FAILED provider=${res.headers.get("X-Tts-Provider") || "unknown"} voice=${res.headers.get("X-Tts-Voice") || "unknown"}`);
           } else {
-            console.warn(`[Oxpecker Voice] /speak failed: ${res.status} (attempt ${attempt + 1})`);
+            const data = await res.json().catch(() => ({}));
+            console.error(`[Oxpecker Voice] code=TTS_REQUEST_FAILED status=${res.status} providerCode=${data.code || "unknown"} attempt=${attempt + 1}`);
           }
         } catch (err) {
           if (isAbort(err)) return "stopped";
@@ -392,17 +392,11 @@ export function VoiceCallScreen({
         }
         if (!isLive(id)) return "stopped";
       }
-      // 4) No Azure voice for this line. Say so on screen and in the log —
-      //    NEVER quietly switch to the robotic browser voice.
-      console.error("[Oxpecker Voice] speech synthesis failed for this line; no audio was played");
+      // No server voice succeeded. Keep the reply visible and never switch to
+      // the browser's robotic voice.
       setAudioFailed(true);
-      if (DEBUG_BROWSER_VOICE) {
-        const spoke = await audio.speakBrowser(text, langRef.current);
-        if (spoke) {
-          setBrowserVoice(true);
-          return "ended";
-        }
-      }
+      pushLine("assistant", inLang(VOICE_LINES.audioUnavailable));
+      console.error("[Oxpecker Voice] code=CLIENT_TTS_FAILED; assistant text was shown without audio");
       return "error";
     },
     [audio, pushLine]
@@ -1206,15 +1200,9 @@ export function VoiceCallScreen({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[16px] font-black text-slate-800 leading-tight">Oxpecker AI</p>
-              {browserVoice ? (
-                <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-bold leading-tight text-amber-800">
-                  ব্রাউজার ভয়েস
-                </span>
-              ) : (
-                <p className="text-[11.5px] font-semibold leading-tight text-slate-400">
-                  {inCall ? "Azure Neural Voice" : "ভয়েস কল"}
-                </p>
-              )}
+              <p className="text-[11.5px] font-semibold leading-tight text-slate-400">
+                {inCall ? "কল চলছে" : "ভয়েস কল"}
+              </p>
             </div>
             <div className="text-right">
               <p className="text-[26px] font-black text-slate-800 tabular-nums leading-none" aria-label="কত সময় ধরে কল চলছে">
@@ -1326,17 +1314,9 @@ export function VoiceCallScreen({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-black text-slate-800 leading-tight">Oxpecker AI</p>
-              {/* Honest engine label: the robotic browser voice is never used
-                  silently, so when it IS used the caller must see it. */}
-              {browserVoice ? (
-                <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-bold leading-tight text-amber-800">
-                  ব্রাউজার ভয়েস
-                </span>
-              ) : (
-                <p className="text-[11.5px] font-semibold leading-tight text-slate-400">
-                  {inCall ? "Azure Neural Voice" : "ভয়েস কল"}
-                </p>
-              )}
+              <p className="text-[11.5px] font-semibold leading-tight text-slate-400">
+                {inCall ? "কল চলছে" : "ভয়েস কল"}
+              </p>
             </div>
             <div className="text-right">
               <p className="text-[22px] font-black text-slate-800 tabular-nums leading-none" aria-label="কত সময় ধরে কল চলছে">

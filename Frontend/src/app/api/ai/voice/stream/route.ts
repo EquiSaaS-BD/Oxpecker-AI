@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
-import { isAzureSpeechConfigured, synthesizeSpeech } from "@/lib/voice/azure-speech";
-import { isGeminiTtsConfigured, synthesizeSpeechGemini } from "@/lib/voice/gemini-speech";
-import { isAnyTtsConfigured, ttsProviderOrder } from "@/lib/voice/tts-provider";
+import { isAzureSpeechConfigured } from "@/lib/voice/azure-speech";
+import { isGeminiTtsConfigured } from "@/lib/voice/gemini-speech";
+import { isAnyTtsConfigured, recordTtsFailure, synthesizeWithProvider, ttsProviderOrder } from "@/lib/voice/tts-provider";
 import { recordTtsChars } from "@/lib/voice/limits";
 import { getVoiceSession } from "@/lib/voice/session-store";
 import { splitForSpeech } from "@/lib/voice/speech-chunks";
@@ -41,7 +41,8 @@ export async function GET(req: NextRequest) {
   if (auth.error) return auth.error;
 
   if (!isAnyTtsConfigured()) {
-    return NextResponse.json({ error: "সার্ভার ভয়েস সেবা এখনো চালু হয়নি।", fallback: "browser-tts" }, { status: 503 });
+    recordTtsFailure("TTS_NO_PROVIDER_CONFIGURED", 503);
+    return NextResponse.json({ error: "সার্ভার ভয়েস সেবা এখনো চালু হয়নি।", code: "TTS_NO_PROVIDER_CONFIGURED" }, { status: 503 });
   }
 
   const sid = req.nextUrl.searchParams.get("sid") || "";
@@ -61,7 +62,7 @@ export async function GET(req: NextRequest) {
   // ---- Gemini: one call, one complete WAV ---------------------------------
   if (geminiFirst) {
     try {
-      const result = await synthesizeSpeechGemini(session.speechText);
+      const result = await synthesizeWithProvider("gemini", session.speechText);
       recordTtsChars(session.usage, "gemini", session.speechText.length);
       session.usage.dataBytes += result.audio.length;
       return new Response(new Uint8Array(result.audio), {
@@ -72,6 +73,8 @@ export async function GET(req: NextRequest) {
           "X-Accel-Buffering": "no",
           "Content-Encoding": "identity",
           "X-Tts-Provider": "gemini",
+          "X-Tts-Voice": result.voice,
+          ...(result.model ? { "X-Tts-Model": result.model } : {}),
         },
       });
     } catch (err) {
@@ -80,14 +83,14 @@ export async function GET(req: NextRequest) {
           err instanceof Error ? err.message : err
         }`
       );
-      // Fall through to Azure (when configured), then to the browser voice.
+      // Fall through to Azure when configured.
     }
   }
 
   if (!isAzureSpeechConfigured()) {
-    // Nothing is left to try: the client falls back to /speak and then to the
-    // browser voice. It must never hear silence.
-    return NextResponse.json({ error: "tts_failed" }, { status: 503 });
+    // Nothing is left to try. The client presents a clear voice error.
+    recordTtsFailure("TTS_ALL_PROVIDERS_FAILED", 503);
+    return NextResponse.json({ error: "tts_failed", code: "TTS_ALL_PROVIDERS_FAILED" }, { status: 503 });
   }
 
   const sentences = splitForSpeech(session.speechText);
@@ -99,8 +102,11 @@ export async function GET(req: NextRequest) {
   // outage returns a real error and the client falls back to /speak (and from
   // there to the honest on-screen message) instead of hearing silence.
   let firstChunk: Buffer;
+  let firstVoice = "";
   try {
-    firstChunk = await synthesizeSpeech(sentences[0]);
+    const first = await synthesizeWithProvider("azure", sentences[0]);
+    firstChunk = first.audio;
+    firstVoice = first.voice;
   } catch (err) {
     console.warn(
       `[Oxpecker Voice] stream: first sentence failed session=${session.id}: ${
@@ -111,7 +117,7 @@ export async function GET(req: NextRequest) {
     // was not already tried above.
     if (isGeminiTtsConfigured() && !geminiFirst) {
       try {
-        const result = await synthesizeSpeechGemini(session.speechText);
+        const result = await synthesizeWithProvider("gemini", session.speechText);
         recordTtsChars(session.usage, "gemini", session.speechText.length);
         session.usage.dataBytes += result.audio.length;
         return new Response(new Uint8Array(result.audio), {
@@ -122,6 +128,8 @@ export async function GET(req: NextRequest) {
             "X-Accel-Buffering": "no",
             "Content-Encoding": "identity",
             "X-Tts-Provider": "gemini",
+          "X-Tts-Voice": result.voice,
+          ...(result.model ? { "X-Tts-Model": result.model } : {}),
           },
         });
       } catch (geminiErr) {
@@ -132,7 +140,8 @@ export async function GET(req: NextRequest) {
         );
       }
     }
-    return NextResponse.json({ error: "tts_failed" }, { status: 503 });
+    recordTtsFailure("TTS_ALL_PROVIDERS_FAILED", 503);
+    return NextResponse.json({ error: "tts_failed", code: "TTS_ALL_PROVIDERS_FAILED" }, { status: 503 });
   }
 
   const body = new ReadableStream<Uint8Array>({
@@ -142,10 +151,10 @@ export async function GET(req: NextRequest) {
         recordTtsChars(session.usage, "azure", sentences[0].length);
         session.usage.dataBytes += firstChunk.length;
         let pending: Promise<Buffer> | null =
-          sentences.length > 1 ? synthesizeSpeech(sentences[1]) : null;
+          sentences.length > 1 ? synthesizeWithProvider("azure", sentences[1]).then((result) => result.audio) : null;
         for (let i = 1; i < sentences.length; i++) {
           const audio = await pending!;
-          pending = i + 1 < sentences.length ? synthesizeSpeech(sentences[i + 1]) : null;
+          pending = i + 1 < sentences.length ? synthesizeWithProvider("azure", sentences[i + 1]).then((result) => result.audio) : null;
           controller.enqueue(new Uint8Array(audio));
           recordTtsChars(session.usage, "azure", sentences[i].length);
           session.usage.dataBytes += audio.length;
@@ -172,6 +181,7 @@ export async function GET(req: NextRequest) {
       "X-Accel-Buffering": "no",
       "Content-Encoding": "identity",
       "X-Tts-Provider": "azure",
+          "X-Tts-Voice": firstVoice,
     },
   });
 }

@@ -125,8 +125,10 @@ export async function POST(req: NextRequest) {
     ttsProvider = spoken.provider;
     recordTtsChars(session.usage, spoken.provider, greeting.text.length);
     session.usage.dataBytes += spoken.audio.length;
-  } catch {
-    audio = null; // the client re-requests it, then falls back to browser TTS
+  } catch (error) {
+    audio = null;
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[Oxpecker Voice] code=SESSION_GREETING_TTS_FAILED session=${session.id} reason=${message}`);
   }
   const ttsMs = Date.now() - t0;
   console.info(

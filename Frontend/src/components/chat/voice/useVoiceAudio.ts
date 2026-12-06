@@ -41,8 +41,6 @@ export function useVoiceAudio({
   const outCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const dataRef = useRef<Float32Array | null>(null);
-  const browserTtsRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const browserResolveRef = useRef<((ok: boolean) => void) | null>(null);
   const onLevelRef = useRef(onLevel);
   const onBlockedRef = useRef(onBlocked);
   onLevelRef.current = onLevel;
@@ -181,46 +179,6 @@ export function useVoiceAudio({
   const stop = useCallback(() => {
     stopRef.current?.();
     stopRef.current = null;
-    try {
-      window.speechSynthesis?.cancel();
-    } catch {}
-    browserResolveRef.current?.(false);
-    browserResolveRef.current = null;
-  }, []);
-
-  /**
-   * Last-resort speech: the browser's own speechSynthesis. Returns true only
-   * if it really spoke (an utterance that ends at once means no voice is
-   * installed for the language — that is NOT reported as success).
-   */
-  const speakBrowser = useCallback((text: string, lang: string): Promise<boolean> => {
-    return new Promise<boolean>((resolve) => {
-      const synth = window.speechSynthesis;
-      if (!synth || !text.trim()) return resolve(false);
-      try {
-        synth.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang === "en" ? "en-US" : "bn-BD";
-        u.rate = 1;
-        const t0 = performance.now();
-        browserTtsRef.current = u;
-        browserResolveRef.current = resolve;
-        u.onend = () => {
-          browserResolveRef.current = null;
-          browserTtsRef.current = null;
-          // Real speech of a sentence takes time; an instant "end" = no voice.
-          resolve(performance.now() - t0 > Math.min(400, text.length * 8));
-        };
-        u.onerror = () => {
-          browserResolveRef.current = null;
-          browserTtsRef.current = null;
-          resolve(false);
-        };
-        synth.speak(u);
-      } catch {
-        resolve(false);
-      }
-    });
   }, []);
 
   /** Speaker / earpiece-style gain. Takes effect on the CURRENT line too. */
@@ -233,12 +191,11 @@ export function useVoiceAudio({
   const stopAll = useCallback(() => {
     stop();
     closeOutputContext();
-    browserTtsRef.current = null;
   }, [stop, closeOutputContext]);
 
   // The element→analyser link lives on the element, not the context, so close
   // the context only when the component goes away.
   useEffect(() => closeOutputContext, [closeOutputContext]);
 
-  return { play, playUrl, stop, stopAll, speakBrowser, setLoud };
+  return { play, playUrl, stop, stopAll, setLoud };
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
-import { isAnyTtsConfigured, synthesizeWithFallback } from "@/lib/voice/tts-provider";
+import { isAnyTtsConfigured, recordTtsFailure, synthesizeWithFallback } from "@/lib/voice/tts-provider";
 import { recordTtsChars } from "@/lib/voice/limits";
 import { sanitizeSpokenReply } from "@/lib/voice/conversation";
 import { getVoiceSession } from "@/lib/voice/session-store";
@@ -16,14 +16,11 @@ export const dynamic = "force-dynamic";
  * is missing, browser-side status lines). Fixed lines are cached server-side.
  *
  * The provider order is resolved by `TTS_PROVIDER` (default "gemini"):
- * Gemini first, then Azure if it is configured, and finally the browser's own
- * speechSynthesis — which the client only uses as a last resort, and only
- * after its own explicit fallback path.
+ * Gemini first, then Azure if configured. Browser speech synthesis is never
+ * used as a fallback.
  *
  * If NO provider is configured the route answers 503 with
- * `fallback: "browser-tts"` — exactly what it did before Gemini existed, so
- * the client keeps degrading the same way. A provider error is never shown to
- * the patient: it becomes the same graceful Bengali fallback.
+ * a coded 503/502 response so the client can explain the failure honestly.
  */
 export async function POST(req: NextRequest) {
   if (!isVoiceAssistantEnabled()) {
@@ -33,8 +30,9 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   if (!isAnyTtsConfigured()) {
+    recordTtsFailure("TTS_NO_PROVIDER_CONFIGURED", 503);
     return NextResponse.json(
-      { error: "সার্ভার ভয়েস সেবা এখনো চালু হয়নি।", fallback: "browser-tts" },
+      { error: "সার্ভার ভয়েস সেবা এখনো চালু হয়নি।", code: "TTS_NO_PROVIDER_CONFIGURED" },
       { status: 503 }
     );
   }
@@ -56,11 +54,16 @@ export async function POST(req: NextRequest) {
         "Content-Type": result.contentType,
         "Cache-Control": "no-store",
         "X-Tts-Provider": result.provider,
+        "X-Tts-Voice": result.voice,
+        ...(result.model ? { "X-Tts-Model": result.model } : {}),
       },
     });
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[Oxpecker Voice] code=TTS_SPEAK_FAILED status=502 reason=${message}`);
+    recordTtsFailure("TTS_ALL_PROVIDERS_FAILED", 502);
     return NextResponse.json(
-      { error: "শোনাতে সমস্যা হয়েছে।", fallback: "browser-tts" },
+      { error: "শোনাতে সমস্যা হয়েছে।", code: "TTS_ALL_PROVIDERS_FAILED" },
       { status: 502 }
     );
   }

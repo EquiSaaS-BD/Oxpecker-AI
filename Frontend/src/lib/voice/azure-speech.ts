@@ -206,7 +206,7 @@ export function isEnglishText(text: string): boolean {
   return latin > bengali * 2 && latin > 8;
 }
 
-function ttsVoiceFor(text: string): { voice: string; lang: string } {
+export function azureTtsVoiceFor(text: string): { voice: string; lang: string } {
   return isEnglishText(text)
     ? { voice: process.env.AZURE_TTS_VOICE_EN || "en-US-JennyNeural", lang: "en-US" }
     : { voice: speechConfig().voice, lang: "bn-BD" };
@@ -240,7 +240,7 @@ export async function synthesizeSpeech(text: string): Promise<Buffer> {
   // Punctuation-only input has nothing to say: fail fast instead of paying for
   // a request Azure will reject (this is what a stripped reply used to become).
   if (!/[\p{L}\p{N}]/u.test(clean)) throw new Error("Azure Speech TTS: nothing speakable in text");
-  const { voice, lang } = ttsVoiceFor(clean);
+  const { voice, lang } = azureTtsVoiceFor(clean);
   const rate = process.env.AZURE_TTS_RATE || "-4%";
   const pitch = process.env.AZURE_TTS_PITCH || "+2%";
   const cacheKey = `${voice}|${rate}|${pitch}|${clean}`;

@@ -4,19 +4,17 @@
  *
  * The order is chosen by `TTS_PROVIDER`:
  *   "gemini" (default) → Gemini first, then Azure if it is configured
- *   "azure"            → Azure only (the previous behaviour, unchanged)
+ *   "azure"            → Azure first, then Gemini when configured
  *
  * A provider that is not configured is simply not in the list, so an absent
- * key can never crash the voice flow: the chain shortens and the caller falls
- * through to the browser voice.
+ * key can never crash the voice flow: the chain shortens and the caller
+ * returns a visible, logged TTS error.
  *
- * Every failure is handled the same way — log the reason (never the key, never
- * the reply text) and try the next provider. The patient never sees a raw
- * provider error; they either hear a voice or the existing graceful Bengali
- * "browser-tts" fallback.
+ * Every failure is logged without the key or reply text; configured providers
+ * are tried in order. When all fail, the client receives a coded error.
  */
-import { isAzureSpeechConfigured, synthesizeSpeech } from "./azure-speech";
-import { GeminiTtsError, isGeminiTtsConfigured, synthesizeSpeechGemini } from "./gemini-speech";
+import { azureTtsVoiceFor, isAzureSpeechConfigured, synthesizeSpeech } from "./azure-speech";
+import { GeminiTtsError, geminiTtsVoice, isGeminiTtsConfigured, synthesizeSpeechGemini } from "./gemini-speech";
 
 export type TtsProvider = "gemini" | "azure";
 
@@ -27,6 +25,8 @@ export interface TtsResult {
   contentType: string;
   /** Which engine produced it. */
   provider: TtsProvider;
+  voice: string;
+  model: string | null;
   /** Measured synthesis time (0 when the answer came from the cache). */
   ms: number;
 }
@@ -69,9 +69,22 @@ export interface LastTtsCall {
   provider: TtsProvider | null;
   status: number;
   fallbackFrom: TtsProvider | null;
+  voice: string | null;
+  model: string | null;
+  logCode: string;
 }
 
-const globalForTts = globalThis as unknown as { oxpeckerLastTtsCall?: LastTtsCall };
+export interface LastTtsFallbackEvent {
+  at: number;
+  logCode: string;
+  from: TtsProvider;
+  to: TtsProvider | null;
+}
+
+const globalForTts = globalThis as unknown as {
+  oxpeckerLastTtsCall?: LastTtsCall;
+  oxpeckerLastTtsFallbackEvent?: LastTtsFallbackEvent;
+};
 
 export function recordTtsCall(call: LastTtsCall): void {
   globalForTts.oxpeckerLastTtsCall = call;
@@ -81,28 +94,62 @@ export function lastTtsCall(): LastTtsCall | null {
   return globalForTts.oxpeckerLastTtsCall ?? null;
 }
 
+export function lastTtsFallbackEvent(): LastTtsFallbackEvent | null {
+  return globalForTts.oxpeckerLastTtsFallbackEvent ?? null;
+}
+
+export function recordTtsFailure(logCode: string, status: number): void {
+  const now = Date.now();
+  const from = preferredTtsProvider();
+  recordTtsCall({ at: now, provider: null, status, fallbackFrom: from, voice: null, model: null, logCode });
+  globalForTts.oxpeckerLastTtsFallbackEvent = { at: now, logCode, from, to: null };
+}
+
+/** One provider request, used by both /speak and the streaming route. */
+export async function synthesizeWithProvider(provider: TtsProvider, text: string): Promise<TtsResult> {
+  const preferred = preferredTtsProvider();
+  const fallbackFrom = provider !== preferred ? preferred : null;
+  try {
+    if (provider === "gemini") {
+      const result = await synthesizeSpeechGemini(text);
+      const logCode = fallbackFrom ? `TTS_PROVIDER_FALLBACK_${fallbackFrom.toUpperCase()}_TO_GEMINI` : "TTS_PROVIDER_SUCCESS";
+      recordTtsCall({ at: Date.now(), provider, status: 200, fallbackFrom, voice: result.voice, model: result.model, logCode });
+      console.info(`[Oxpecker Voice] code=${logCode} provider=gemini voice=${result.voice} model=${result.model} status=200`);
+      if (fallbackFrom) globalForTts.oxpeckerLastTtsFallbackEvent = { at: Date.now(), logCode, from: fallbackFrom, to: provider };
+      return { audio: result.audio, contentType: result.contentType, provider, voice: result.voice, model: result.model, ms: result.ms };
+    }
+    const voice = azureTtsVoiceFor(text).voice;
+    const audio = await synthesizeSpeech(text);
+    const logCode = fallbackFrom ? `TTS_PROVIDER_FALLBACK_${fallbackFrom.toUpperCase()}_TO_AZURE` : "TTS_PROVIDER_SUCCESS";
+    recordTtsCall({ at: Date.now(), provider, status: 200, fallbackFrom, voice, model: null, logCode });
+    console.info(`[Oxpecker Voice] code=${logCode} provider=azure voice=${voice} status=200`);
+    if (fallbackFrom) globalForTts.oxpeckerLastTtsFallbackEvent = { at: Date.now(), logCode, from: fallbackFrom, to: provider };
+    return { audio, contentType: "audio/mpeg", provider, voice, model: null, ms: 0 };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error(`[Oxpecker Voice] code=TTS_PROVIDER_FAILED provider=${provider} voice=${provider === "gemini" ? geminiTtsVoice() : azureTtsVoiceFor(text).voice} reason=${reason}`);
+    throw err;
+  }
+}
+
 /**
  * Synthesise with the first provider that works.
  *
- * Throws only when EVERY provider failed — the caller then returns the
- * existing `fallback: "browser-tts"` response.
+ * Throws only when every configured server provider failed.
  */
 export async function synthesizeWithFallback(text: string): Promise<TtsResult> {
   const order = ttsProviderOrder();
-  if (order.length === 0) throw new Error("No TTS provider is configured");
+  if (order.length === 0) {
+    const logCode = "TTS_NO_PROVIDER_CONFIGURED";
+    recordTtsFailure(logCode, 503);
+    console.error(`[Oxpecker Voice] code=${logCode}`);
+    throw new Error(logCode);
+  }
 
   let lastError: unknown = null;
-  const preferred = order[0];
   for (const provider of order) {
     try {
-      if (provider === "gemini") {
-        const r = await synthesizeSpeechGemini(text);
-        recordTtsCall({ at: Date.now(), provider, status: 200, fallbackFrom: provider !== preferred ? preferred : null });
-        return { audio: r.audio, contentType: r.contentType, provider, ms: r.ms };
-      }
-      const audio = await synthesizeSpeech(text);
-      recordTtsCall({ at: Date.now(), provider, status: 200, fallbackFrom: provider !== preferred ? preferred : null });
-      return { audio, contentType: "audio/mpeg", provider, ms: 0 };
+      return await synthesizeWithProvider(provider, text);
     } catch (err) {
       lastError = err;
       const reason =
@@ -112,9 +159,11 @@ export async function synthesizeWithFallback(text: string): Promise<TtsResult> {
             ? err.message
             : String(err);
       // The reason never contains the API key or the spoken text.
-      console.warn(`[Oxpecker Voice] TTS provider "${provider}" failed, trying the next one: ${reason}`);
+      console.warn(`[Oxpecker Voice] code=TTS_PROVIDER_RETRY provider=${provider} reason=${reason}`);
     }
   }
-  recordTtsCall({ at: Date.now(), provider: null, status: 502, fallbackFrom: preferred });
+  const preferred = preferredTtsProvider();
+  recordTtsFailure("TTS_ALL_PROVIDERS_FAILED", 502);
+  console.error(`[Oxpecker Voice] code=TTS_ALL_PROVIDERS_FAILED preferred=${preferred}`);
   throw lastError instanceof Error ? lastError : new Error("Every TTS provider failed");
 }

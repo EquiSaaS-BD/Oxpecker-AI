@@ -37,7 +37,7 @@
  * SECRET HANDLING: the API key is read from `GEMINI_API_KEY` (server-side
  * only). It is never sent to the client, never logged, never inlined into the
  * bundle. If it is missing the provider disables itself cleanly: one warning,
- * then the caller falls through to Azure and then to the browser voice.
+ * then the caller falls through to Azure, or reports a coded TTS error.
  */
 import { fetchWithTimeout, VOICE_LIMITS } from "./limits";
 
@@ -91,7 +91,7 @@ let missingKeyWarned = false;
  * True when a Gemini API key is present.
  *
  * A missing key is NOT an error: the provider switches itself off and the
- * caller falls through to Azure (and then the browser voice). It is called on
+ * caller tries Azure, or reports a coded TTS failure. It is called on
  * every request, so the warning is emitted exactly once.
  */
 export function isGeminiTtsConfigured(): boolean {
@@ -99,7 +99,7 @@ export function isGeminiTtsConfigured(): boolean {
   if (!ok && !missingKeyWarned) {
     missingKeyWarned = true;
     console.warn(
-      "[Oxpecker Voice] Gemini TTS disabled: GEMINI_API_KEY is not set — falling back to Azure, then to the browser voice."
+      "[Oxpecker Voice] code=TTS_GEMINI_KEY_NOT_SET; Gemini TTS is disabled."
     );
   }
   return ok;

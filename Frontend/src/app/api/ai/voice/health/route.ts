@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma, withDbTimeout } from "@/lib/prisma";
 import { isAzureSpeechConfigured } from "@/lib/voice/azure-speech";
 import { geminiTtsModel, geminiTtsVoice, isGeminiTtsConfigured } from "@/lib/voice/gemini-speech";
-import { lastTtsCall, preferredTtsProvider, ttsProviderOrder } from "@/lib/voice/tts-provider";
+import { lastTtsCall, lastTtsFallbackEvent, preferredTtsProvider, ttsProviderOrder } from "@/lib/voice/tts-provider";
 import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -80,6 +80,10 @@ export async function GET() {
       activeDoctorCount,
       azureSpeechConfigured: isAzureSpeechConfigured(),
       geminiTtsConfigured: isGeminiTtsConfigured(),
+      providerKeys: {
+        gemini: isGeminiTtsConfigured() ? "set" : "not set",
+        azure: isAzureSpeechConfigured() ? "set" : "not set",
+      },
       // Which engine speaks first, and which engines are actually available.
       // A free-tier quota (HTTP 429) shows up in the provider log, not here.
       tts: {
@@ -91,8 +95,12 @@ export async function GET() {
         // The LAST REAL CALL: the engine that actually produced audio, and
         // whether a fallback had to fire (null = the preferred engine spoke).
         lastCallProvider: last?.provider ?? null,
+        lastCallVoice: last?.voice ?? null,
+        lastCallModel: last?.model ?? null,
         lastCallStatus: last?.status ?? null,
         lastFallback: last?.fallbackFrom ?? null,
+        lastCallLogCode: last?.logCode ?? null,
+        lastFallbackEvent: lastTtsFallbackEvent(),
         lastCallAt: last?.at ?? null,
       },
       stt: {
