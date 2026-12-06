@@ -514,7 +514,7 @@ export function ChatInput({
                   e.stopPropagation();
                   requestVoiceCallOpen();
                 }}
-                className="w-[32px] h-[32px] sm:w-[35px] sm:h-[35px] rounded-full flex items-center justify-center bg-[#25D366] text-white shadow-xs hover:bg-[#1FB855] active:scale-95 transition-all duration-200"
+                className="w-[44px] h-[44px] sm:w-[44px] sm:h-[44px] rounded-full flex items-center justify-center bg-[#25D366] text-white hover:bg-[#1FB855] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800"
               >
                 <FaPhoneIcon size={15} />
               </button>

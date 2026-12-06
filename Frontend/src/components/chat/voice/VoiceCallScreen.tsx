@@ -176,9 +176,9 @@ function ControlButton({
   danger?: boolean;
 }) {
   const tone = danger
-    ? "bg-red-600 hover:bg-red-700 text-white shadow-red-600/30"
+    ? "bg-red-600 hover:bg-red-700 text-white"
     : on
-      ? "bg-slate-800 text-white shadow-slate-800/20"
+      ? "bg-slate-800 text-white"
       : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50";
   return (
     <div className="flex flex-col items-center gap-1.5">
@@ -187,7 +187,7 @@ function ControlButton({
         onClick={onClick}
         aria-pressed={on}
         aria-label={label}
-        className={`w-16 h-16 rounded-full flex items-center justify-center shadow-sm active:scale-95 transition-all ${tone}`}
+        className={`w-16 h-16 rounded-full flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 ${tone}`}
       >
         {icon}
       </button>
