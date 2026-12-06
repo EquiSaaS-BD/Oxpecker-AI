@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
-import { createVoiceBooking, getVoiceSlip } from "@/lib/voice/booking";
+import { createVoiceBooking, getAppointmentPatientContact, getVoiceSlip } from "@/lib/voice/booking";
 import { getDoctorById } from "@/lib/voice/doctor-search";
 import { getVoiceSession } from "@/lib/voice/session-store";
 import { requireSessionUser } from "@/lib/server-auth";
@@ -69,16 +69,32 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** GET /api/ai/voice/booking?id=<appointmentId> — slip data for the printable slip page. */
+/**
+ * GET /api/ai/voice/booking?id=<appointmentId> — slip data for the printable
+ * pass page. Deliberately NOT gated by the voice feature flag: a booking that
+ * already exists must stay printable even if the voice service is turned off.
+ * Access is limited to the appointment's own patient (by email) or staff.
+ */
 export async function GET(req: NextRequest) {
-  if (!isVoiceAssistantEnabled()) {
-    return NextResponse.json({ error: "ভয়েস সেবা এখন বন্ধ আছে।" }, { status: 404 });
-  }
   const auth = await requireSessionUser(req);
   if (auth.error) return auth.error;
 
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing appointment id" }, { status: 400 });
+
+  const staff = ["doctor", "hospital", "assistant", "admin"].includes(String(auth.user.role));
+  if (!staff) {
+    const contact = await getAppointmentPatientContact(id);
+    if (!contact) return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
+    const mine = Boolean(contact.email) && contact.email === auth.user.email;
+    if (!mine) {
+      return NextResponse.json(
+        { error: "এই অ্যাপয়েন্টমেন্টের পাসটি আপনার নয়। নিজের অ্যাপয়েন্টমেন্ট তালিকা থেকে খুলুন।" },
+        { status: 403 }
+      );
+    }
+  }
+
   const slip = await getVoiceSlip(id);
   if (!slip) return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
   return NextResponse.json({ slip });

@@ -117,6 +117,46 @@ export function checkRedFlagOverride(input: RedFlagInput): RedFlagResult {
   };
 }
 
+/**
+ * Diagnosis-blocking rules — ONE source of truth, shared by the text chat
+ * sanitizer (validateAndSanitizeAiOutput) and the voice reply sanitizer.
+ */
+const DIAGNOSTIC_CLAIM_RULES: Array<{ regex: RegExp; reason: string; replacement: string }> = [
+  {
+    regex: /আপনার\s+([^\n.,!?]{1,40}?\s+)?(রোগ|ডায়াবেটিস|ক্যান্সার|টিউমার|কিডনি\s+রোগ|লিভার\s+রোগ|হৃদরোগ|অ্যানিমিয়া)\s+(হয়েছে|আছে)/gi,
+    reason: "Prohibited definitive Bengali diagnosis phrase",
+    replacement: "সম্ভাব্য লক্ষণ বা পরিবর্তন দেখা যাচ্ছে (ডাক্তারের সাথে মিলিয়ে দেখুন)",
+  },
+  {
+    regex: /\byou\s+(definitely\s+)?have\s+(diabetes|cancer|kidney\s+failure|heart\s+disease|anemia|hepatitis)\b/gi,
+    reason: "Prohibited definitive English diagnosis phrase",
+    replacement: "possible clinical variation noted — please correlate with a physician",
+  },
+  {
+    regex: /চূড়ান্ত\s+(ডায়াগনসিস|রোগ\s*নির্ণয়)\s*[:\-]/gi,
+    reason: "Claimed definitive diagnosis",
+    replacement: "সম্ভাব্য প্রাথমিক মূল্যায়ন (ডাক্তারের সাথে মিলিয়ে দেখুন):",
+  },
+  {
+    regex: /\b\d{1,3}(?:\.\d+)?%\s*(?:accuracy|accurate|precision|নির্ভুল(?:তা)?|সঠিক)\b/gi,
+    reason: "Unmeasured accuracy percentage claim",
+    replacement: "প্রাথমিক তথ্যভিত্তিক নির্দেশনা",
+  },
+];
+
+/** Replace prohibited diagnosis / accuracy claims. Pure; no logging, no disclaimer. */
+export function applyDiagnosticClaimRules(text: string): { text: string; violations: string[] } {
+  let out = String(text || "");
+  const violations: string[] = [];
+  for (const rule of DIAGNOSTIC_CLAIM_RULES) {
+    if (rule.regex.test(out)) {
+      violations.push(rule.reason);
+      out = out.replace(rule.regex, rule.replacement);
+    }
+  }
+  return { text: out, violations };
+}
+
 export function validateAndSanitizeAiOutput(
   text: string,
   sourceModule = "report_analyzer",
@@ -127,37 +167,9 @@ export function validateAndSanitizeAiOutput(
   violations: string[];
 } {
   let sanitized = String(text || "").trim();
-  const violations: string[] = [];
-
-  const diagnosticRules: Array<{ regex: RegExp; reason: string; replacement: string }> = [
-    {
-      regex: /আপনার\s+([^\n.,!?]{1,40}?\s+)?(রোগ|ডায়াবেটিস|ক্যান্সার|টিউমার|কিডনি\s+রোগ|লিভার\s+রোগ|হৃদরোগ|অ্যানিমিয়া)\s+(হয়েছে|আছে)/gi,
-      reason: "Prohibited definitive Bengali diagnosis phrase",
-      replacement: "সম্ভাব্য লক্ষণ বা পরিবর্তন দেখা যাচ্ছে (ডাক্তারের সাথে মিলিয়ে দেখুন)",
-    },
-    {
-      regex: /\byou\s+(definitely\s+)?have\s+(diabetes|cancer|kidney\s+failure|heart\s+disease|anemia|hepatitis)\b/gi,
-      reason: "Prohibited definitive English diagnosis phrase",
-      replacement: "possible clinical variation noted — please correlate with a physician",
-    },
-    {
-      regex: /চূড়ান্ত\s+(ডায়াগনসিস|রোগ\s*নির্ণয়)\s*[:\-]/gi,
-      reason: "Claimed definitive diagnosis",
-      replacement: "সম্ভাব্য প্রাথমিক মূল্যায়ন (ডাক্তারের সাথে মিলিয়ে দেখুন):",
-    },
-    {
-      regex: /\b\d{1,3}(?:\.\d+)?%\s*(?:accuracy|accurate|precision|নির্ভুল(?:তা)?|সঠিক)\b/gi,
-      reason: "Unmeasured accuracy percentage claim",
-      replacement: "প্রাথমিক তথ্যভিত্তিক নির্দেশনা",
-    },
-  ];
-
-  for (const rule of diagnosticRules) {
-    if (rule.regex.test(sanitized)) {
-      violations.push(rule.reason);
-      sanitized = sanitized.replace(rule.regex, rule.replacement);
-    }
-  }
+  const applied = applyDiagnosticClaimRules(sanitized);
+  sanitized = applied.text;
+  const violations: string[] = [...applied.violations];
 
   if (!sanitized.includes(MANDATORY_BENGALI_DISCLAIMER)) {
     sanitized = sanitized

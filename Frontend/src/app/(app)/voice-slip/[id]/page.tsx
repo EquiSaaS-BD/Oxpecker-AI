@@ -37,7 +37,9 @@ export default function VoiceSlipPage() {
         const res = await fetch(`/api/ai/voice/booking?id=${encodeURIComponent(id)}`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.slip) {
-          setError("স্লিপটি পাওয়া যাচ্ছে না।");
+          // The server's own explanation (e.g. "this pass is not yours") is
+          // more useful than a generic failure line.
+          setError(typeof data?.error === "string" && data.error ? data.error : "স্লিপটি পাওয়া যাচ্ছে না।");
           return;
         }
         setSlip(data.slip);

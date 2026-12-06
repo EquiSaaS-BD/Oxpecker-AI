@@ -7,7 +7,8 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "npx tsx src/lib/__tests__/rbac.test.ts && npx tsx src/lib/__tests__/prescription-intelligence.test.ts && npx tsx src/lib/__tests__/production-hardening.test.ts && npx tsx src/lib/__tests__/hub-integration.test.ts && npx tsx src/lib/__tests__/neurapex-saas.test.ts && npx tsx src/lib/__tests__/doctor-assistant-pairing.test.ts && npx tsx src/lib/__tests__/phase1-phase2-enterprise.test.ts"
+    "test": "npx tsx src/lib/__tests__/rbac.test.ts && npx tsx src/lib/__tests__/prescription-intelligence.test.ts && npx tsx src/lib/__tests__/production-hardening.test.ts && npx tsx src/lib/__tests__/hub-integration.test.ts && npx tsx src/lib/__tests__/neurapex-saas.test.ts && npx tsx src/lib/__tests__/doctor-assistant-pairing.test.ts && npx tsx src/lib/__tests__/phase1-phase2-enterprise.test.ts && npx tsx src/lib/__tests__/call-sounds.test.ts && npx tsx src/lib/__tests__/voice-language.test.ts && npx tsx src/lib/__tests__/emergency-detector.test.ts && npx tsx src/lib/__tests__/gemini-tts.test.ts",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
@@ -58,5 +59,8 @@
     "prisma": "^5.22.0",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   }
 }

@@ -1,26 +1,54 @@
 "use client";
-
 /**
- * Voice call screen (UI Build Prompt §4 — confirmed design).
- * Full-screen on mobile, centred panel on desktop. Everything essential is
- * spoken; the screen works for a caller who cannot read: big icons, colour,
- * one large red end-call button. The assistant speaks first.
+ * Voice call screen — a hands-free, fully automatic conversation.
  *
- * Speech pipeline: MediaRecorder utterance → /api/ai/voice/transcribe
- * (Azure Speech STT bn-BD) → /api/ai/voice/turn (state machine) →
- * /api/ai/voice/speak (Azure Neural TTS bn-BD). If the server speech path
- * fails, it degrades to the browser Web Speech / speechSynthesis already
- * used by the text chat — never a raw error, never a dead end.
+ * Opening the assistant does everything: asks for the microphone (once, in
+ * context), starts the call, speaks a CONTEXT-AWARE greeting (never a fixed
+ * line) and begins listening. The caller never presses start, speak or mic.
+ * Voice activity detection ends each turn; the caller may talk straight over
+ * the assistant (barge-in) and the first word is never lost, because the mic
+ * is already recording while the assistant speaks.
+ *
+ * The ONLY control inside the call is CANCEL. Everything the assistant "says"
+ * is actually SPOKEN — including "I could not hear you" and connection
+ * problems. Captions are a convenience, never a substitute.
+ *
+ * Honest states (the UI never pretends the mic or the audio is working):
+ *   - microphone permission denied / no microphone / unsupported browser
+ *   - browser blocked autoplay (no gesture yet) → one tap enables sound
+ *   - no audio path at all → visible text fallback
+ *
+ * Pipeline: mic → 16 kHz WAV (see useVoiceRecorder) → /api/ai/voice/transcribe
+ * → /api/ai/voice/turn (reply + audio in ONE response) → speakers.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import Image from "next/image";
-import { motion, AnimatePresence } from "framer-motion";
-import { Mic, MicOff, PhoneOff, Volume2, VolumeX, AlertTriangle, Phone, Loader2 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertTriangle, Loader2, Mic, MicOff, PhoneOff, Volume1, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { FaPhoneIcon } from "@/components/icons/FaPhoneIcon";
 import { useAuth } from "@/context/AuthContext";
 import { useVoiceRecorder } from "./useVoiceRecorder";
+import { useVoiceAudio, b64ToBlob, type PlayOutcome } from "./useVoiceAudio";
 import { useSpeechToText } from "../VoiceInput";
+import { VoiceWaveform } from "./VoiceWaveform";
+import {
+  playCallJoinSound,
+  playCallLeaveSound,
+  preloadCallSounds,
+} from "@/lib/audio/call-sounds";
+import {
+  VOICE_CLOSING,
+  VOICE_LINES,
+  VOICE_MUTED,
+  VOICE_SAFETY_LINE,
+  VOICE_TIME_UP,
+  VOICE_TIME_WARNING,
+  VOICE_WORKING,
+  type Line,
+} from "@/lib/voice/phrases";
 
-type Phase = "connecting" | "speaking" | "idle" | "recording" | "thinking" | "emergency" | "done" | "error";
+export type VoicePhase = "connecting" | "listening" | "thinking" | "speaking" | "emergency" | "done" | "error";
 
 export interface VoiceSlipData {
   appointmentId: string;
@@ -36,6 +64,163 @@ export interface VoiceSlipData {
   slotPublished: boolean;
 }
 
+type ErrorKind = "mic-denied" | "mic-unavailable" | "unsupported" | "service" | "network";
+interface ErrorInfo {
+  kind: ErrorKind;
+  title: string;
+  detail: string;
+}
+
+/** Where a spoken line's audio comes from: a stream URL, inline base64, or neither. */
+type SpokenMedia = { audio?: string | null; url?: string | null; audioType?: string | null } | null;
+
+/** Client-side memory of previous voice calls (survives server restarts). */
+const SEEN_AT_KEY = "oxpecker_voice_seen_at";
+
+function readSeenAt(): { seenBefore: boolean; lastAt: number | null } {
+  try {
+    const raw = window.localStorage.getItem(SEEN_AT_KEY);
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) && n > 0 ? { seenBefore: true, lastAt: n } : { seenBefore: false, lastAt: null };
+  } catch {
+    return { seenBefore: false, lastAt: null };
+  }
+}
+
+function rememberOpened(): void {
+  try {
+    window.localStorage.setItem(SEEN_AT_KEY, String(Date.now()));
+  } catch {}
+}
+
+/**
+ * A short beat between the join cue and the first spoken word, so the cue's
+ * attack is not masked by the greeting. Long enough to read as intentional,
+ * short enough that it is not felt as connection latency.
+ */
+const JOIN_CUE_LEAD_IN_MS = 180;
+
+/** Geolocation — never allowed to delay the greeting. */
+function getPosition(): Promise<{ lat: number; lng: number } | null> {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    const t = setTimeout(() => resolve(null), 5000);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        clearTimeout(t);
+        resolve({ lat: p.coords.latitude, lng: p.coords.longitude });
+      },
+      () => {
+        clearTimeout(t);
+        resolve(null);
+      },
+      { timeout: 5000, maximumAge: 600_000 }
+    );
+  });
+}
+
+const MIC_ERROR: Record<"denied" | "unavailable" | "unsupported", ErrorInfo> = {
+  denied: {
+    kind: "mic-denied",
+    title: "মাইক্রোফোনের অনুমতি দেওয়া হয়নি।",
+    detail:
+      "আমি আপনার কথা শুনতে পারছি না। ব্রাউজারের ঠিকানা বারের পাশে থাকা ক্যামেরা/মাইক্রোফোন আইকনে ক্লিক করে মাইক্রোফোন “Allow” করুন, তারপর নিচের বোতামে আবার চেষ্টা করুন।",
+  },
+  unavailable: {
+    kind: "mic-unavailable",
+    title: "মাইক্রোফোন পাওয়া যাচ্ছে না।",
+    detail:
+      "অন্য কোনো অ্যাপ মাইক্রোফোন ব্যবহার করছে কি না দেখুন, অথবা এই ডিভাইসে মাইক্রোফোন আছে কি না নিশ্চিত করুন।",
+  },
+  unsupported: {
+    kind: "unsupported",
+    title: "এই ব্রাউজারে ভয়েস সমর্থিত নয়।",
+    detail: "অনুগ্রহ করে গুগল ক্রোম, মাইক্রোসফট এজ বা সাফারির সর্বশেষ সংস্করণ ব্যবহার করুন।",
+  },
+};
+
+const STATUS: Record<VoicePhase, { bn: string; en: string }> = {
+  connecting: { bn: "সংযোগ হচ্ছে…", en: "connecting" },
+  listening: { bn: "শুনছি…", en: "listening" },
+  thinking: { bn: "ভাবছি…", en: "thinking" },
+  speaking: { bn: "বলছি…", en: "speaking" },
+  emergency: { bn: "জরুরি অবস্থা", en: "emergency" },
+  done: { bn: "শেষ হচ্ছে…", en: "ending" },
+  error: { bn: "সমস্যা হয়েছে", en: "error" },
+};
+
+/**
+ * The browser's speechSynthesis voice is a ROBOT. It is never used silently:
+ * the previous build fell back to it whenever /speak failed, which is exactly
+ * why production sounded robotic while the logs looked healthy.
+ * It may only speak when explicitly enabled for debugging, and then the screen
+ * shows a "ব্রাউজার ভয়েস" badge so nobody mistakes it for the real voice.
+ */
+const DEBUG_BROWSER_VOICE = process.env.NEXT_PUBLIC_VOICE_DEBUG_FALLBACK === "true";
+
+const GREEN = "#25D366";
+
+/** One round in-call control: 64px target, icon first, Bengali label under it. */
+function ControlButton({
+  onClick,
+  icon,
+  label,
+  on = false,
+  danger = false,
+}: {
+  onClick: () => void;
+  icon: ReactNode;
+  label: string;
+  on?: boolean;
+  danger?: boolean;
+}) {
+  const tone = danger
+    ? "bg-red-600 hover:bg-red-700 text-white shadow-red-600/30"
+    : on
+      ? "bg-slate-800 text-white shadow-slate-800/20"
+      : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50";
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={on}
+        aria-label={label}
+        className={`w-16 h-16 rounded-full flex items-center justify-center shadow-sm active:scale-95 transition-all ${tone}`}
+      >
+        {icon}
+      </button>
+      <span className="text-[12px] font-bold text-slate-500">{label}</span>
+    </div>
+  );
+}
+
+function ErrorPanel({ info, onRetry }: { info: ErrorInfo; onRetry: () => void }) {
+  const micProblem = info.kind === "mic-denied" || info.kind === "mic-unavailable";
+  const icon = micProblem ? <MicOff size={28} /> : info.kind === "network" ? <WifiOff size={28} /> : <AlertTriangle size={28} />;
+  const retryable = info.kind !== "unsupported";
+  return (
+    <div className="text-center px-3 py-4">
+      <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-500">
+        {icon}
+      </div>
+      <p className="mt-5 text-[17px] font-bold text-slate-700 leading-relaxed">{info.title}</p>
+      <p className="mt-2 text-[14px] font-medium text-slate-500 leading-relaxed">{info.detail}</p>
+      <p className="mt-2 text-[13px] font-medium text-slate-400">নিচে চ্যাটে লিখে কথা বলতে পারেন।</p>
+      {retryable && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-5 inline-flex items-center gap-2 px-6 py-3 rounded-full text-white font-bold text-base hover:brightness-95 active:scale-95 transition-all shadow-sm"
+          style={{ backgroundColor: GREEN }}
+        >
+          আবার চেষ্টা করুন
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function VoiceCallScreen({
   open,
   onClose,
@@ -46,388 +231,1075 @@ export function VoiceCallScreen({
   onBookingComplete: (slip: VoiceSlipData) => void;
 }) {
   const { user } = useAuth();
+  // Only these two values are ever sent: keeping them as primitives means the
+  // start callback depends on stable values, not on the auth object's identity.
+  const userName = user?.name ?? null;
+  const userPhone = (user as { phone?: string } | null)?.phone ?? null;
   const recorder = useVoiceRecorder();
+  // Two separate levels: the caller's microphone and the assistant's own
+  // playback. The waveform shows whichever one is actually the active voice.
+  const [micLevel, setMicLevel] = useState(0);
+  const [outLevel, setOutLevel] = useState(0);
+  const [needsTap, setNeedsTap] = useState(false);
+  const audio = useVoiceAudio({
+    onLevel: (level) => setOutLevel(level),
+    onBlocked: () => setNeedsTap(true),
+  });
   const webSpeech = useSpeechToText();
-  const [phase, setPhase] = useState<Phase>("connecting");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [elapsed, setElapsed] = useState(0);
-  const [speakerOn, setSpeakerOn] = useState(true);
-  const [lastLine, setLastLine] = useState("");
-  const [userLine, setUserLine] = useState("");
-  const [errorText, setErrorText] = useState("");
+
+  const [phase, setPhaseState] = useState<VoicePhase>("connecting");
+  const [assistantLine, setAssistantLine] = useState("");
+  /** The conversation as a scrolling record. Text is secondary — audio leads. */
+  const [timeline, setTimeline] = useState<{ role: "user" | "assistant"; text: string; at: number }[]>([]);
+  const [muted, setMutedState] = useState(false);
+  const [loud, setLoudState] = useState(true);
+  const [errorInfo, setErrorInfo] = useState<ErrorInfo | null>(null);
   const [emergency, setEmergency] = useState<{ condition: string; callNumber: string } | null>(null);
-  const [useWebSpeech, setUseWebSpeech] = useState(false);
-  const speakerOnRef = useRef(true);
+  const [audioFailed, setAudioFailed] = useState(false);
+  /** True only when the debug browser voice actually spoke (shows a badge). */
+  const [browserVoice, setBrowserVoice] = useState(false);
+  const [webSpeechMode, setWebSpeechMode] = useState(false);
+  const [inCall, setInCall] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  /** Set only when the call ended WITHOUT the caller pressing END (time up,
+   *  server-side close): a short summary with the same clock as the header. */
+  const [ended, setEnded] = useState<{ seconds: number } | null>(null);
+
+  const phaseRef = useRef<VoicePhase>("connecting");
+  const activeRef = useRef(false);
+  const callRef = useRef(0); // call generation: stale async work is ignored
+  const abortRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const startedRef = useRef(false);
+  /** Session that owns the join/leave cues — the cue key, so each call is once. */
+  const soundKeyRef = useRef<string | null>(null);
+  const langRef = useRef<"bn" | "en">("bn");
+  const limitsRef = useRef({ maxSessionSeconds: 180, warnAtSeconds: 150 });
+  /** The 150-second warning is spoken exactly ONCE per call. */
+  const warnedRef = useRef(false);
+  const [warned, setWarned] = useState(false);
+  const geoRef = useRef<{ lat: number; lng: number } | null>(null);
+  const stillHereGivenRef = useRef(false);
+  const failuresRef = useRef(0);
+  const lastSpokenRef = useRef<{ text: string; media: SpokenMedia } | null>(null);
+  const startedAtRef = useRef(0);
+  const mutedRef = useRef(false);
+  const loudRef = useRef(true);
+  /** Identifies the current turn, so a late filler never plays over the reply. */
+  const turnTokenRef = useRef(0);
+  const fillerTimerRef = useRef<number | null>(null);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const timelineEndRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onBookingCompleteRef = useRef(onBookingComplete);
+  const webSpeechRef = useRef(webSpeech);
+  onCloseRef.current = onClose;
+  onBookingCompleteRef.current = onBookingComplete;
+  webSpeechRef.current = webSpeech;
 
-  speakerOnRef.current = speakerOn;
-  sessionIdRef.current = sessionId;
+  const setP = useCallback((p: VoicePhase) => {
+    phaseRef.current = p;
+    setPhaseState(p);
+  }, []);
 
-  const playAudio = useCallback((url: string) => {
-    return new Promise<void>((resolve) => {
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => resolve();
-      audio.onerror = () => resolve();
-      audio.play().catch(() => resolve());
+  const isLive = (id: number) => activeRef.current && callRef.current === id;
+  /** A fixed line in the caller's current language. */
+  const inLang = (line: Line) => (langRef.current === "en" ? line.en : line.bn);
+  const isAbort = (err: unknown) => (err as { name?: string } | null)?.name === "AbortError";
+  const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
+  /**
+   * Speak an error line through the browser voice ONLY when the debug fallback
+   * is enabled. Otherwise the error stays on screen (the panel already shows it
+   * in Bengali) — a robotic voice in a healthcare call is worse than silence.
+   */
+  const speakErrorLine = useCallback(
+    (text: string): void => {
+      if (!DEBUG_BROWSER_VOICE) return;
+      setBrowserVoice(true);
+      void audio.speakBrowser(text, "bn");
+    },
+    [audio]
+  );
+
+  /** Append to the on-screen record, skipping an immediate repeat of the same line. */
+  const pushLine = useCallback((role: "user" | "assistant", text: string): void => {
+    const clean = text.trim();
+    if (!clean) return;
+    setTimeline((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.role === role && last.text === clean) return prev;
+      return [...prev, { role, text: clean, at: Date.now() }].slice(-40);
     });
   }, []);
 
-  const speakBrowser = useCallback((text: string) => {
-    return new Promise<void>((resolve) => {
-      try {
-        const synth = window.speechSynthesis;
-        if (!synth) return resolve();
-        synth.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = "bn-BD";
-        u.onend = () => resolve();
-        u.onerror = () => resolve();
-        synth.speak(u);
-      } catch {
-        resolve();
+  // Latest flow functions, reachable from stable callbacks (no stale closures).
+  const flow = useRef<Record<string, (...a: any[]) => any>>({});
+
+  // ---- spoken output ---------------------------------------------------------
+
+  /** Speak one line through the best available path. Reports what really happened. */
+  const speakNow = useCallback(
+    async (id: number, text: string, media: SpokenMedia): Promise<PlayOutcome> => {
+      if (!text) return "ended";
+      lastSpokenRef.current = { text, media };
+      setAssistantLine(text);
+      pushLine("assistant", text);
+      // A pending "let me check" must never talk over the real answer.
+      turnTokenRef.current += 1;
+      if (fillerTimerRef.current) {
+        window.clearTimeout(fillerTimerRef.current);
+        fillerTimerRef.current = null;
       }
-    });
-  }, []);
+      // 1) The streamed reply: playback starts on the first sentence, while the
+      //    rest of the answer is still being synthesised on the server.
+      if (media?.url) {
+        const o = await audio.playUrl(media.url);
+        if (o !== "error" || !isLive(id)) return o;
+      }
+      // 2) Audio that came WITH the response (the greeting). The server tells
+      //    us the MIME type: Gemini returns a WAV, Azure an MP3, and a blob
+      //    labelled with the wrong type is silently refused by the browser.
+      if (media?.audio) {
+        const o = await audio.play(b64ToBlob(media.audio, media.audioType || "audio/mpeg"));
+        if (o !== "error" || !isLive(id)) return o;
+      }
+      if (!isLive(id)) return "stopped";
+      // 3) Ask the server to synthesise it. ONE retry: a single network blip
+      //    must not cost the caller a sentence.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch("/api/ai/voice/speak", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: sessionIdRef.current, text }),
+            signal: abortRef.current?.signal,
+          });
+          if (res.ok) {
+            const o = await audio.play(await res.blob());
+            if (o !== "error") return o;
+          } else {
+            console.warn(`[Oxpecker Voice] /speak failed: ${res.status} (attempt ${attempt + 1})`);
+          }
+        } catch (err) {
+          if (isAbort(err)) return "stopped";
+          console.warn(`[Oxpecker Voice] /speak threw (attempt ${attempt + 1}): ${String(err)}`);
+        }
+        if (!isLive(id)) return "stopped";
+      }
+      // 4) No Azure voice for this line. Say so on screen and in the log —
+      //    NEVER quietly switch to the robotic browser voice.
+      console.error("[Oxpecker Voice] speech synthesis failed for this line; no audio was played");
+      setAudioFailed(true);
+      if (DEBUG_BROWSER_VOICE) {
+        const spoke = await audio.speakBrowser(text, langRef.current);
+        if (spoke) {
+          setBrowserVoice(true);
+          return "ended";
+        }
+      }
+      return "error";
+    },
+    [audio, pushLine]
+  );
 
-  const speak = useCallback(
-    async (text: string) => {
-      if (!speakerOnRef.current) return;
-      setPhase("speaking");
+  /**
+   * Say a line. While it plays the mic is ALREADY recording with a strict
+   * threshold, so if the caller talks over the assistant not a word is lost:
+   * playback stops and that recording becomes the next utterance.
+   */
+  const say = useCallback(
+    async (id: number, text: string, media: SpokenMedia, interruptible = true): Promise<boolean> => {
+      if (!isLive(id)) return false;
+      setP("speaking");
+      webSpeechRef.current.stopListening();
+      let interrupted = false;
+      let guard: Promise<Blob | null> | null = null;
+      // No echo guard while muted: the track carries silence, so recording
+      // would only spin until the no-speech timeout.
+      if (interruptible && !webSpeechMode && !mutedRef.current) {
+        guard = recorder.startListening({
+          guard: true,
+          onSpeechStart: () => {
+            interrupted = true;
+            audio.stop(); // barge-in: the assistant yields immediately
+          },
+        });
+      }
+      const outcome = await speakNow(id, text, media);
+      if (!isLive(id)) return false;
+      if (guard) {
+        if (interrupted) {
+          setP("listening");
+          const blob = await guard; // resolves when the caller finishes
+          if (!isLive(id)) return false;
+          if (blob) await flow.current.processUtterance(id, blob);
+          else flow.current.listen(id);
+          return false;
+        }
+        recorder.cancel(); // nobody interrupted: discard the guard recording
+        await guard;
+      }
+      return outcome === "ended";
+    },
+    [audio, recorder, setP, speakNow, webSpeechMode]
+  );
+
+  /** Short cached line so a slow search never becomes dead air. */
+  const playFiller = useCallback(
+    async (id: number, token: number): Promise<void> => {
+      const text = langRef.current === "en" ? VOICE_WORKING.en : VOICE_WORKING.bn;
       try {
         const res = await fetch("/api/ai/voice/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId: sessionIdRef.current, text }),
+          signal: abortRef.current?.signal,
         });
-        if (!res.ok) throw new Error("tts");
+        if (!res.ok) return;
         const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        await playAudio(url);
-        URL.revokeObjectURL(url);
+        // The real reply may have landed while this was in flight.
+        if (!isLive(id) || turnTokenRef.current !== token || phaseRef.current !== "thinking") return;
+        setAssistantLine(text);
+        await audio.play(blob);
       } catch {
-        await speakBrowser(text);
+        /* a filler is never worth an error path */
       }
     },
-    [playAudio, speakBrowser]
+    [audio]
   );
 
-  const endCall = useCallback(() => {
-    try {
-      window.speechSynthesis?.cancel();
-    } catch {}
-    audioRef.current?.pause();
-    onClose();
-  }, [onClose]);
+  // ---- one utterance → transcript → reply ------------------------------------
 
-  // ---- session start: assistant speaks first -------------------------------
-  useEffect(() => {
-    if (!open || startedRef.current) return;
-    startedRef.current = true;
-    (async () => {
-      setPhase("connecting");
-      let lat: number | null = null;
-      let lng: number | null = null;
+  const processUtterance = useCallback(
+    async (id: number, blob: Blob): Promise<void> => {
+      if (!isLive(id)) return;
+      setP("thinking");
+      const speechEndAt = performance.now(); // the caller stopped speaking
+      let text = "";
+      let lang: "bn" | "en" | undefined;
       try {
-        const pos = await new Promise<GeolocationPosition | null>((resolve) => {
-          if (!navigator.geolocation) return resolve(null);
-          const t = setTimeout(() => resolve(null), 2500);
-          navigator.geolocation.getCurrentPosition(
-            (p) => { clearTimeout(t); resolve(p); },
-            () => { clearTimeout(t); resolve(null); },
-            { timeout: 2500 }
-          );
-        });
-        if (pos) { lat = pos.coords.latitude; lng = pos.coords.longitude; }
-      } catch {}
-      try {
-        const res = await fetch("/api/ai/voice/session", {
+        const form = new FormData();
+        form.append("file", blob, blob.type.includes("ogg") ? "utterance.ogg" : "utterance.wav");
+        form.append("sessionId", sessionIdRef.current || "");
+        const res = await fetch("/api/ai/voice/transcribe", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            patientName: user?.name,
-            phone: (user as any)?.phone,
-            consentToStoreTranscript: false,
-            lat,
-            lng,
-          }),
+          body: form,
+          signal: abortRef.current?.signal,
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.sessionId) {
-          setErrorText(data.error || "দুঃখিত, ভয়েস সেবা এখন চালু করা যাচ্ছে না। নিচে লিখে কথা বলুন।");
-          setPhase("error");
+        if (res.status === 410) return void flow.current.endFromServer(id);
+        if (res.status === 415) {
+          // The device could not convert this browser's audio. Honest and
+          // specific — NOT reported as a connection problem or as silence.
+          audio.stopAll();
+          recorder.cancel();
+          const info: ErrorInfo = {
+            kind: "unsupported",
+            title: inLang(VOICE_LINES.audioFormatUnsupported),
+            detail: "এই ব্রাউজারে অডিও রূপান্তর করা যায়নি। অন্য ব্রাউজারে (ক্রোম বা এজ) আবার চেষ্টা করুন, অথবা নিচে চ্যাটে লিখে কথা বলুন।",
+          };
+          setErrorInfo(info);
+          setP("error");
+          speakErrorLine(info.title);
           return;
         }
-        setSessionId(data.sessionId);
-        sessionIdRef.current = data.sessionId;
-        setLastLine(data.greeting);
-        await speak(data.greeting);
-        setPhase("idle");
-      } catch {
-        setErrorText("সংযোগে সমস্যা হয়েছে। নিচে লিখে কথা বলুন, আমি সাহায্য করছি।");
-        setPhase("error");
+        if (!res.ok) throw Object.assign(new Error("stt"), { status: res.status });
+        text = String(data.text || "").trim();
+        lang = data.lang === "en" ? "en" : data.lang === "bn" ? "bn" : undefined;
+        console.info(`[Oxpecker Voice] sttMs=${data.sttMs} bytes=${data.bytes}`);
+      } catch (err) {
+        if (isAbort(err) || !isLive(id)) return;
+        return void flow.current.recover(id, "stt");
       }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open ]);
-
-  // ---- call timer: warn at 150s, close at 180s (server enforces too) ------
-  useEffect(() => {
-    if (!open || !sessionId) return;
-    const started = Date.now();
-    const iv = setInterval(() => {
-      const s = Math.floor((Date.now() - started) / 1000);
-      setElapsed(s);
-      if (s >= 180) {
-        clearInterval(iv);
-        speak("সময় শেষ হয়ে এসেছে, তাই আজ এখানেই শেষ করছি। ধন্যবাদ।").finally(() => endCall());
+      if (!isLive(id)) return;
+      failuresRef.current = 0;
+      if (text) {
+        pushLine("user", text);
+        if (lang) langRef.current = lang;
       }
-    }, 1000);
-    return () => clearInterval(iv);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, sessionId]);
+      await flow.current.sendTurn(id, text, lang, speechEndAt);
+    },
+    [audio, recorder, setP, pushLine]
+  );
 
-  // ---- one conversation turn ----------------------------------------------
   const sendTurn = useCallback(
-    async (text: string) => {
-      if (!sessionIdRef.current) return;
-      setUserLine(text);
-      setPhase("thinking");
+    async (id: number, text: string, lang?: "bn" | "en", speechEndAt?: number): Promise<void> => {
+      if (!isLive(id) || !sessionIdRef.current) return;
+      setP("thinking");
+      // No dead air: if the answer takes longer than a beat, say something short
+      // (the line is pre-warmed in the server's TTS cache) rather than go silent.
+      const token = ++turnTokenRef.current;
+      if (fillerTimerRef.current) window.clearTimeout(fillerTimerRef.current);
+      fillerTimerRef.current = window.setTimeout(() => {
+        fillerTimerRef.current = null;
+        if (!isLive(id) || turnTokenRef.current !== token || phaseRef.current !== "thinking") return;
+        void flow.current.playFiller(id, token);
+      }, 2500);
       try {
         const res = await fetch("/api/ai/voice/turn", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: sessionIdRef.current, text }),
+          body: JSON.stringify({
+            sessionId: sessionIdRef.current,
+            text,
+            lang,
+            // The browser already spoke the time warning at 150 s; tell the
+            // server so it does not say it a second time in this reply.
+            ...(warnedRef.current ? { clientWarned150: true } : {}),
+            ...(geoRef.current || {}),
+          }),
+          signal: abortRef.current?.signal,
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setLastLine("দুঃখিত, সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন, অথবা লিখে কথা বলুন।");
-          setPhase("idle");
-          return;
+        if (res.status === 410) return void flow.current.endFromServer(id);
+        if (!res.ok) throw Object.assign(new Error("turn"), { status: res.status });
+        if (!isLive(id)) return;
+        failuresRef.current = 0;
+        if (data.lang) langRef.current = data.lang;
+        const replyAt = performance.now();
+        await say(
+          id,
+          String(data.reply || ""),
+          { audio: data.audio ?? null, url: data.speech?.url ?? null, audioType: data.audioType ?? null },
+          !data.emergency
+        );
+        if (speechEndAt) {
+          // Real end-to-end latency: caller stops speaking → reply ready to play.
+          console.info(
+            `[Oxpecker Voice] e2e speechEnd→reply=${Math.round(replyAt - speechEndAt)}ms  brain=${data.timings?.brainMs}ms llm=${data.timings?.llmMs}ms tts=${data.timings?.ttsMs}ms`
+          );
         }
-        setLastLine(data.reply || "");
+        if (!isLive(id)) return;
         if (data.emergency) {
           setEmergency({ condition: data.emergency.condition, callNumber: data.emergency.callNumber || "999" });
-          setPhase("emergency");
-          await speak(data.reply);
+          setP("emergency");
           return;
         }
-        await speak(data.reply || "");
         if (data.slip) {
-          onBookingComplete(data.slip as VoiceSlipData);
-          setPhase("done");
-          setTimeout(() => endCall(), 1200);
+          onBookingCompleteRef.current(data.slip as VoiceSlipData);
+          setP("done");
+          window.setTimeout(() => void (isLive(id) && flow.current.endCall()), 1500);
           return;
         }
         if (data.sessionEnded) {
-          setTimeout(() => endCall(), 800);
+          window.setTimeout(() => void (isLive(id) && flow.current.endCall()), 600);
           return;
         }
-        setPhase("idle");
-      } catch {
-        setLastLine("দুঃখিত, সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন, অথবা লিখে কথা বলুন।");
-        setPhase("idle");
+        flow.current.listen(id);
+      } catch (err) {
+        if (fillerTimerRef.current) {
+          window.clearTimeout(fillerTimerRef.current);
+          fillerTimerRef.current = null;
+        }
+        if (isAbort(err) || !isLive(id)) return;
+        flow.current.recover(id, "turn");
       }
     },
-    [speak, endCall, onBookingComplete]
+    [say, setP]
   );
 
-  // Web Speech fallback: when listening stops with a transcript, send it.
-  const lastTranscriptRef = useRef("");
-  useEffect(() => {
-    if (!useWebSpeech) return;
-    if (!webSpeech.isListening && webSpeech.transcript && webSpeech.transcript !== lastTranscriptRef.current) {
-      lastTranscriptRef.current = webSpeech.transcript;
-      const text = webSpeech.transcript;
-      webSpeech.setTranscript("");
-      sendTurn(text);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [useWebSpeech, webSpeech.isListening, webSpeech.transcript]);
+  // ---- listening --------------------------------------------------------------
 
-  const handleMicTap = useCallback(async () => {
-    if (phase === "recording") {
-      recorder.stop();
-      return;
-    }
-    if (phase !== "idle") return;
-    if (useWebSpeech) {
-      webSpeech.toggleListening();
-      setPhase("recording");
-      return;
-    }
-    const blobPromise = recorder.start();
-    setPhase("recording");
-    const blob = await blobPromise;
-    if (!blob) {
-      setPhase(recorder.state === "denied" ? "error" : "idle");
-      if (recorder.state === "denied") {
-        setErrorText("মাইক্রোফোনের অনুমতি লাগবে। ব্রাউজারে মাইক চালু করে আবার চেষ্টা করুন।");
-      }
-      return;
-    }
-    setPhase("thinking");
-    try {
-      const form = new FormData();
-      form.append("file", blob, "utterance.webm");
-      form.append("sessionId", sessionIdRef.current || "");
-      const res = await fetch("/api/ai/voice/transcribe", { method: "POST", body: form });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (data.fallback === "web-speech" && webSpeech.isSupported) {
-          setUseWebSpeech(true);
-          setPhase("idle");
-          setLastLine("এবার থেকে ফোনের নিজের ভয়েস ব্যবহার করছি। মাইক চেপে কথা বলুন।");
-          return;
-        }
-        throw new Error("stt");
-      }
-      if (!data.text) {
-        setLastLine("ঠিকমতো শুনতে পাইনি। মাইক চেপে আরেকবার আস্তে বলুন।");
-        setPhase("idle");
+  const listen = useCallback(
+    async (id: number): Promise<void> => {
+      if (!isLive(id)) return;
+      // Muted: capture nothing. The status line says so; unmuting resumes.
+      if (mutedRef.current) {
+        setP("listening");
         return;
       }
-      await sendTurn(data.text);
-    } catch {
-      setLastLine("শুনতে সমস্যা হয়েছে। আরেকবার বলুন, অথবা লিখে কথা বলুন।");
-      setPhase("idle");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, recorder, useWebSpeech, sendTurn]);
+      setP("listening");
+      if (webSpeechMode) {
+        webSpeechRef.current.startListening(); // fallback ears
+        return;
+      }
+      let blob: Blob | null = null;
+      try {
+        blob = await recorder.startListening();
+      } catch {
+        blob = null;
+      }
+      // Another step may have taken over meanwhile (time-up, barge-in, cancel).
+      if (!isLive(id) || phaseRef.current !== "listening") return;
+      if (blob) {
+        await flow.current.processUtterance(id, blob);
+        return;
+      }
+      // Muted while waiting: the null blob is the mute, not silence from the caller.
+      if (mutedRef.current) return;
+      // Nothing was said: no upload and no "I can't hear you" nagging. Stay
+      // quiet, but tell the caller ONCE that we are still here.
+      if (!stillHereGivenRef.current) {
+        stillHereGivenRef.current = true;
+        await say(id, inLang(VOICE_LINES.stillHere), null);
+        if (!isLive(id)) return;
+      }
+      flow.current.listen(id);
+    },
+    [recorder, say, setP, webSpeechMode]
+  );
 
-  useEffect(() => {
-    if (useWebSpeech && phase === "recording" && !webSpeech.isListening && webSpeech.transcript) {
-      setPhase("thinking");
+  // ---- recovery ---------------------------------------------------------------
+
+  /** Something failed. SAY so, then keep listening — never a greeting, never silence. */
+  const recover = useCallback(
+    async (id: number, where: "stt" | "turn"): Promise<void> => {
+      if (!isLive(id)) return;
+      failuresRef.current += 1;
+      const offline = isOffline();
+      if (failuresRef.current >= 4) {
+        audio.stopAll();
+        recorder.cancel();
+        setErrorInfo({
+          kind: offline ? "network" : "service",
+          title: inLang(offline ? VOICE_LINES.offline : VOICE_LINES.connectionProblem),
+          detail:
+            "কয়েকবার চেষ্টা করেও সংযোগ হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন, অথবা নিচে চ্যাটে লিখে কথা বলুন।",
+        });
+        setP("error");
+        return;
+      }
+      await speakNow(id, inLang(offline ? VOICE_LINES.offline : VOICE_LINES.connectionProblem), null);
+      if (!isLive(id)) return;
+      // Server hearing keeps failing: fall back to the browser's recogniser.
+      if (where === "stt" && failuresRef.current >= 2 && webSpeechRef.current.isSupported) {
+        setWebSpeechMode(true);
+      }
+      flow.current.listen(id);
+    },
+    [audio, recorder, setP, speakNow]
+  );
+
+  const endFromServer = useCallback(
+    async (id: number): Promise<void> => {
+      sessionIdRef.current = null; // already ended on the server
+      await speakNow(id, inLang(VOICE_LINES.sessionEnded), null);
+      if (isLive(id)) flow.current.endCall();
+    },
+    [speakNow]
+  );
+
+  // ---- teardown ---------------------------------------------------------------
+
+  /** Tell the server the call is over (usage log). Best effort. */
+  const notifyEnd = useCallback((sid: string) => {
+    fetch("/api/ai/voice/end", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: sid }),
+      keepalive: true,
+    }).catch(() => {});
+  }, []);
+
+  const teardown = useCallback((): void => {
+    const sid = sessionIdRef.current;
+    sessionIdRef.current = null;
+    activeRef.current = false;
+    setInCall(false);
+    callRef.current += 1; // every pending async step now sees isLive() === false
+    turnTokenRef.current += 1; // cancels any pending filler
+    if (fillerTimerRef.current) {
+      window.clearTimeout(fillerTimerRef.current);
+      fillerTimerRef.current = null;
     }
-  }, [useWebSpeech, phase, webSpeech.isListening, webSpeech.transcript]);
+    abortRef.current?.abort();
+    audio.stopAll();
+    recorder.close(); // releases the mic — it is never left open
+    webSpeechRef.current.stopListening();
+    setNeedsTap(false);
+    setMutedState(false);
+    mutedRef.current = false;
+    // Release the screen lock; a held lock would keep the display awake after
+    // the call is over.
+    void wakeLockRef.current?.release().catch(() => {});
+    wakeLockRef.current = null;
+    if (sid) notifyEnd(sid);
+  }, [audio, recorder, notifyEnd]);
+
+  const endCall = useCallback((from: "user" | "auto" = "auto"): void => {
+    const wasActive = activeRef.current;
+    // Captured before teardown clears the session: the cue is keyed to it, so
+    // cancel + timeout + server-end can all fire and only one is heard.
+    const sessionKey = soundKeyRef.current;
+    // Same anchor as the header: one clock, so the two can never disagree.
+    const seconds = Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000));
+    // Freeze the header on the same second the panel reports, and stop claiming
+    // to be speaking once the call is over.
+    setElapsed(seconds);
+    setP("done");
+    teardown();
+    if (wasActive && sessionKey) playCallLeaveSound(sessionKey);
+    // The caller's own END means "get me out" — close at once. An automatic end
+    // (time up, server close) leaves a short summary so the call is not a mystery.
+    if (wasActive && from === "auto") {
+      setEnded({ seconds });
+      return;
+    }
+    onCloseRef.current();
+  }, [teardown, setP]);
+
+  // ---- start ------------------------------------------------------------------
+
+  const start = useCallback(async (): Promise<void> => {
+    // A retry must not orphan the previous server session.
+    const previous = sessionIdRef.current;
+    if (previous) {
+      sessionIdRef.current = null;
+      notifyEnd(previous);
+    }
+    const id = ++callRef.current;
+    activeRef.current = true;
+    startedAtRef.current = Date.now();
+    abortRef.current = new AbortController();
+    // No session owns a cue until one is actually established: a failed
+    // connection must never produce a join or a leave sound.
+    soundKeyRef.current = null;
+    // Fresh state for EVERY call (the old screen only ever started once).
+    stillHereGivenRef.current = false;
+    warnedRef.current = false;
+    setWarned(false);
+    failuresRef.current = 0;
+    geoRef.current = null;
+    setWebSpeechMode(false);
+    setAssistantLine("");
+    setTimeline([]);
+    setMutedState(false);
+    mutedRef.current = false;
+    setErrorInfo(null);
+    setEmergency(null);
+    setNeedsTap(false);
+    setAudioFailed(false);
+    setElapsed(0);
+    setEnded(null);
+    setP("connecting");
+
+    // 1) Microphone — asked once, in context.
+    const mic = await recorder.open();
+    if (!isLive(id)) return;
+    if (mic !== "open" && (mic === "denied" || mic === "unavailable" || mic === "unsupported")) {
+      const info = MIC_ERROR[mic];
+      setErrorInfo(info);
+      setP("error");
+      // Spoken only under the debug flag: the panel already explains it.
+      speakErrorLine(info.title);
+      return;
+    }
+    if (mic !== "open") {
+      // The call was torn down while prompting: nothing to recover.
+      if (isLive(id)) endCall("user");
+      return;
+    }
+
+    // Location resolves in the background: it must never delay the greeting.
+    void getPosition().then((pos) => {
+      if (pos && isLive(id)) geoRef.current = pos;
+    });
+
+    // 2) Start the call; the greeting and its audio come back in ONE response.
+    const seen = readSeenAt();
+    let data: Record<string, any> = {};
+    let failedStatus: number | null = null;
+    try {
+      const res = await fetch("/api/ai/voice/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patientName: userName,
+          phone: userPhone,
+          consentToStoreTranscript: false,
+          voiceSeenBefore: seen.seenBefore,
+          lastVoiceOpenedAt: seen.lastAt,
+        }),
+        signal: abortRef.current.signal,
+      });
+      data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.sessionId) failedStatus = res.status;
+    } catch {
+      if (!isLive(id)) return;
+      failedStatus = 0; // network failure
+    }
+    if (!isLive(id)) return;
+    if (failedStatus !== null) {
+      const offline = isOffline() || failedStatus === 0;
+      const info: ErrorInfo = {
+        kind: offline ? "network" : "service",
+        // Keep the server's own explanation (e.g. a daily-cap message) when given.
+        title: offline ? inLang(VOICE_LINES.offline) : String(data.error || inLang(VOICE_LINES.connectionProblem)),
+        detail: "কল শুরু করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন, অথবা নিচে চ্যাটে লিখে কথা বলুন।",
+      };
+      setErrorInfo(info);
+      setP("error");
+      recorder.close(); // no call → do not hold the mic
+      speakErrorLine(info.title);
+      return;
+    }
+
+    sessionIdRef.current = data.sessionId;
+    soundKeyRef.current = String(data.sessionId);
+    // Anchor the timer ONCE, to the server's session clock. Counting from the
+    // button press would overstate the call by the mic prompt and the network
+    // round trip; counting from here matches what the server enforces.
+    startedAtRef.current = Number(data.startedAt) || Date.now();
+    setElapsed(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+    if (data.limits) limitsRef.current = data.limits;
+    setInCall(true);
+    rememberOpened();
+    // Keep the screen awake for the call where the platform allows it.
+    void (async () => {
+      try {
+        // A retry must not leave the previous call's lock held.
+        await wakeLockRef.current?.release().catch(() => {});
+        wakeLockRef.current = null;
+        const wl = (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<any> } }).wakeLock;
+        if (wl?.request) wakeLockRef.current = await wl.request("screen");
+      } catch {
+        /* not supported / denied — the call still works */
+      }
+    })();
+    console.info(`[Oxpecker Voice] session greeting=${data.greetingKind} "${String(data.greeting).slice(0, 40)}…"`);
+
+    // The call is genuinely live (mic open, session created, greeting in hand):
+    // this is the one moment a join cue is allowed. Keyed to the session, so a
+    // re-render, a Strict Mode double-effect or a retry cannot chime twice.
+    playCallJoinSound(soundKeyRef.current);
+    await new Promise((resolve) => window.setTimeout(resolve, JOIN_CUE_LEAD_IN_MS));
+    if (!isLive(id)) return;
+
+    // 3) The assistant speaks first; the caller may talk straight over it.
+    await say(id, String(data.greeting), { audio: data.audio ?? null, url: null, audioType: data.audioType ?? null }, true);
+    if (!isLive(id)) return;
+    flow.current.listen(id);
+  }, [audio, endCall, notifyEnd, recorder, say, setP, speakErrorLine, userName, userPhone]);
+
+  /** One tap — shown ONLY when the browser itself blocked audio (autoplay policy). */
+  const handleTap = useCallback(async (): Promise<void> => {
+    const id = callRef.current;
+    setNeedsTap(false);
+    await recorder.unlock();
+    if (!isLive(id)) return;
+    const last = lastSpokenRef.current;
+    if (last?.text) await say(id, last.text, last.media, true);
+    if (isLive(id) && phaseRef.current === "speaking") flow.current.listen(id);
+  }, [recorder, say]);
+
+  /**
+   * Real mute. The microphone track is disabled, so nothing is captured,
+   * transcribed or uploaded; the current utterance is discarded rather than
+   * sent late. Unmuting re-enables the same track and resumes listening at once.
+   */
+  const toggleMute = useCallback((): void => {
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMutedState(next);
+    recorder.setMuted(next);
+    const id = callRef.current;
+    if (!isLive(id)) return;
+    if (next) {
+      recorder.cancel();
+      setMicLevel(0);
+    } else if (phaseRef.current === "listening") {
+      flow.current.listen(id);
+    }
+  }, [recorder]);
+
+  /**
+   * Speaker / earpiece-style gain. HONEST: no browser API can switch the
+   * phone's audio route, so this changes playback volume, not the route.
+   */
+  const toggleSpeaker = useCallback((): void => {
+    const next = !loudRef.current;
+    loudRef.current = next;
+    setLoudState(next);
+    audio.setLoud(next);
+  }, [audio]);
+
+  // ---- wiring -----------------------------------------------------------------
+
+  flow.current = { listen, say, speakNow, processUtterance, sendTurn, recover, endFromServer, endCall, playFiller };
+
+  // Warm both cues once, off the critical path: the mic and the session request
+  // are never made to wait for audio decoding.
+  useEffect(() => {
+    preloadCallSounds();
+  }, []);
+
+  // The waveform follows the CALLER's voice while listening. (The assistant's
+  // own playback level comes from the audio hook, into `outLevel`.)
+  // Destructured because the hook's returned object is new on every render,
+  // while this function is stable — depending on the object would re-subscribe
+  // the listener on every state change.
+  const { setLevelListener } = recorder;
+  useEffect(() => {
+    setLevelListener((level) => setMicLevel(level));
+    return () => setLevelListener(null);
+  }, [setLevelListener]);
+
+  // Keep the newest turn in view as the conversation grows.
+  useEffect(() => {
+    timelineEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [timeline]);
+
+  // Opening = automatic start. Closing (the parent navigates away) = clean teardown.
+  useEffect(() => {
+    if (open) {
+      void start();
+    } else if (activeRef.current) {
+      teardown();
+    }
+    return () => {};
+    // Runs on `open` only: the flow owns everything else.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Unmount mid-call: release everything.
+  //
+  // NOTE: `teardown` is recreated on every render (the recorder/audio hooks
+  // return fresh objects), so it must NOT be the dependency of an effect whose
+  // cleanup is teardown — React would run that cleanup on the first state
+  // update and end the call. The ref keeps the latest teardown while the
+  // effect itself is mounted exactly once.
+  const teardownRef = useRef(teardown);
+  teardownRef.current = teardown;
+  useEffect(() => {
+    return () => {
+      if (activeRef.current) teardownRef.current();
+    };
+  }, []);
+
+  // Tab closed / navigated away mid-call: tell the server, release the mic.
+  useEffect(() => {
+    const onHide = () => {
+      if (activeRef.current) teardownRef.current();
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, []);
+
+  // Network dropped / came back: say so once; NO greeting on reconnect.
+  useEffect(() => {
+    const onOffline = () => {
+      const id = callRef.current;
+      if (!isLive(id)) return;
+      audio.stopAll();
+      recorder.cancel();
+      void speakNow(id, langRef.current === "en" ? VOICE_LINES.offline.en : VOICE_LINES.offline.bn, null);
+    };
+    const onOnline = () => {
+      const id = callRef.current;
+      if (!isLive(id) || !inCall || phaseRef.current === "error" || phaseRef.current === "emergency") return;
+      // The connection is back: simply resume listening. No greeting, no
+      // announcement — a reconnect is not a new call.
+      audio.stopAll();
+      recorder.cancel();
+      flow.current.listen(id);
+    };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [audio, recorder, speakNow, inCall]);
+
+  // Browser Web Speech fallback (server hearing failed twice).
+  useEffect(() => {
+    if (!webSpeechMode || !activeRef.current) return;
+    const t = webSpeechRef.current;
+    if (!t.isListening && t.transcript.trim()) {
+      const text = t.transcript.trim();
+      t.setTranscript("");
+      void sendTurn(callRef.current, text);
+    } else if (!t.isListening && phaseRef.current === "listening") {
+      const timer = window.setTimeout(() => {
+        if (phaseRef.current === "listening" && !webSpeechRef.current.isListening) {
+          webSpeechRef.current.startListening();
+        }
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [webSpeechMode, webSpeech.isListening, webSpeech.transcript, sendTurn]);
+
+  // ---- one clock ---------------------------------------------------------------
+  //
+  // Three separate bugs kept this counter from moving, and all three are fixed
+  // by the shape of the effect rather than by a bigger number:
+  //   1. the old effect re-ran on every phase change and re-stamped its own
+  //      start time, so the seconds reset;
+  //   2. it depended on `recorder`/`say`/`endCall` — objects the hooks rebuild
+  //      on EVERY render. The waveform updates state at animation rate, so the
+  //      interval was cleared and recreated many times a second and never got
+  //      to fire. The counter looked frozen at 00:01.
+  //   3. a stale `id` captured once at effect start stopped it after a retry.
+  //
+  // Now: ONE anchor (`startedAtRef`, stamped from the server's session clock),
+  // one interval, dependencies = [inCall] only, and everything it needs is read
+  // through refs at tick time. Re-renders, turns, phase changes and the
+  // waveform cannot touch it.
+  const recorderRef = useRef(recorder);
+  recorderRef.current = recorder;
+  useEffect(() => {
+    if (!inCall) return;
+    const iv = window.setInterval(() => {
+      const id = callRef.current;
+      if (!isLive(id)) return;
+      const s = Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000));
+      setElapsed(s);
+
+      // 150 s — say it once. If the caller is mid-sentence, wait: talking over
+      // them is exactly what this screen must not do. The next tick retries.
+      if (s >= limitsRef.current.warnAtSeconds && !warnedRef.current) {
+        if (recorderRef.current.isSpeechNow()) return;
+        warnedRef.current = true;
+        setWarned(true);
+        if (phaseRef.current === "listening") {
+          void (async () => {
+            await flow.current.say(id, inLang(VOICE_TIME_WARNING), null, false);
+            if (isLive(id)) flow.current.listen(id);
+          })();
+        }
+        return;
+      }
+
+      // 180 s — closing line, then a clean end. The server enforces the same
+      // number, so the two can never disagree.
+      if (s >= limitsRef.current.maxSessionSeconds) {
+        window.clearInterval(iv);
+        recorderRef.current.cancel();
+        void (async () => {
+          await flow.current.say(id, `${inLang(VOICE_TIME_UP)} ${inLang(VOICE_CLOSING)}`, null, false);
+          if (isLive(id)) flow.current.endCall();
+        })();
+      }
+    }, 250);
+    return () => window.clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inCall]);
+
+  // ---- render -----------------------------------------------------------------
 
   if (!open) return null;
 
-  const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
+  const status = STATUS[phase];
+  const mutedNow = muted && (phase === "listening" || phase === "thinking");
+  const statusText = mutedNow ? inLang(VOICE_MUTED) : status.bn;
+  const nearEnd = inCall && elapsed >= limitsRef.current.warnAtSeconds && phase !== "error";
+  const mm = Math.floor(elapsed / 60).toString().padStart(2, "0");
   const ss = String(elapsed % 60).padStart(2, "0");
-  const micDenied = phase === "error" && recorder.state === "denied";
+  // While the assistant speaks, the wave must show ITS voice; otherwise the caller's.
+  const waveformLevel = muted ? 0 : phase === "speaking" ? outLevel : micLevel;
+  const waveActive = !muted && (phase === "listening" || phase === "speaking") && waveformLevel > 0.02;
+  const avatarDot =
+    phase === "listening" ? GREEN : phase === "thinking" ? "#fbbf24" : phase === "error" || phase === "emergency" ? "#ef4444" : "#0ea5e9";
+
+  let body: ReactNode;
+  // The call ended on its own (time up, server close). Without this panel the
+  // screen simply froze: teardown had already run, so there was no mic, no
+  // audio and no way forward except the END button. It also carries the
+  // "call again" action, which starts a genuinely NEW session.
+  if (ended && !inCall) {
+    const em = Math.floor(ended.seconds / 60).toString().padStart(2, "0");
+    const es = String(ended.seconds % 60).padStart(2, "0");
+    body = (
+      <div className="text-center px-2 py-4">
+        <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+          <PhoneOff size={28} />
+        </div>
+        <p className="mt-5 text-[17px] font-bold text-slate-700 leading-relaxed">কলটি শেষ হয়েছে</p>
+        <p className="mt-1 text-[14px] font-semibold text-slate-400 tabular-nums">
+          সময়: {em}:{es}
+        </p>
+        <button
+          type="button"
+          onClick={() => void start()}
+          className="mt-6 inline-flex items-center gap-2 px-6 py-3 rounded-full text-white font-bold text-base hover:brightness-95 active:scale-95 transition-all shadow-sm"
+          style={{ backgroundColor: GREEN }}
+        >
+          <FaPhoneIcon size={16} /> আবার কল করুন
+        </button>
+        <button
+          type="button"
+          onClick={() => onCloseRef.current()}
+          className="mt-3 block mx-auto text-[14px] font-bold text-slate-400 hover:text-slate-600"
+        >
+          বন্ধ করুন
+        </button>
+      </div>
+    );
+  } else if (phase === "emergency" && emergency) {
+    body = (
+      <div className="bg-red-600 text-white rounded-2xl p-5 text-center">
+        <AlertTriangle size={36} className="mx-auto mb-2" />
+        <p className="text-xl font-black">{emergency.condition}</p>
+        <p className="mt-2 text-base">{assistantLine}</p>
+        <a
+          href={`tel:${emergency.callNumber}`}
+          className="mt-4 flex items-center justify-center gap-2 bg-white text-red-600 font-black px-6 py-3 rounded-xl text-lg"
+        >
+          <FaPhoneIcon size={16} /> কল করুন {emergency.callNumber}
+        </a>
+      </div>
+    );
+  } else if (phase === "error" && errorInfo) {
+    body = <ErrorPanel info={errorInfo} onRetry={() => void start()} />;
+  } else {
+    body = (
+      <>
+        {timeline.length === 0 ? (
+          <p className="mt-6 text-center text-[15px] font-medium text-slate-400">
+            {phase === "connecting" ? "সংযোগ হচ্ছে…" : "বলুন, আমি শুনছি…"}
+          </p>
+        ) : (
+          timeline.map((m, i) => (
+            <div key={`${m.at}-${i}`} className={`mb-2.5 flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              <p
+                className={
+                  m.role === "user"
+                    ? "max-w-[85%] rounded-2xl rounded-br-md bg-slate-100 px-4 py-2.5 text-[15px] font-medium text-slate-500"
+                    : "max-w-[92%] rounded-2xl rounded-bl-md bg-sky-50 px-4 py-2.5 text-[17px] font-bold leading-relaxed text-slate-800"
+                }
+              >
+                {m.text}
+              </p>
+            </div>
+          ))
+        )}
+        <div ref={timelineEndRef} />
+        {audioFailed && (
+          <p className="mt-4 text-[15px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
+            {inLang(VOICE_LINES.audioUnavailable)}
+          </p>
+        )}
+        <p className="mt-4 text-[12px] text-slate-400 font-medium border-t border-slate-100 pt-3">{inLang(VOICE_SAFETY_LINE)}</p>
+      </>
+    );
+  }
 
   return (
     <AnimatePresence>
       <motion.div
+        key="voice-call"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-stretch sm:items-center justify-center"
         role="dialog"
+        aria-modal="true"
         aria-label="Oxpecker AI ভয়েস কল"
       >
-        <div className="w-full sm:max-w-[430px] sm:rounded-[28px] bg-white flex flex-col overflow-hidden shadow-2xl">
-          {/* Header: avatar + name + timer */}
-          <div className="flex flex-col items-center pt-8 pb-2 px-6">
-            <div className="relative w-20 h-20 rounded-full bg-sky-50 ring-2 ring-sky-100 overflow-hidden">
-              <Image src="/images/Oxpecker_icon.png" alt="Oxpecker AI" fill sizes="80px" className="object-contain p-3" />
+        {/* 100dvh, not 100vh: mobile browser chrome must never hide the controls.
+            On desktop the same screen is a centred phone-width column that runs
+            the full height — not a short card that grows as people talk. */}
+        <div className="relative w-full h-[100dvh] max-h-[100dvh] sm:h-[92dvh] sm:max-h-[92dvh] sm:max-w-[430px] sm:rounded-[28px] bg-white flex flex-col overflow-hidden shadow-2xl">
+          {/* TOP — identity and the live call timer, always visible */}
+          <div
+            className="flex items-center gap-3 px-5 pb-3 border-b border-slate-100 shrink-0"
+            style={{ paddingTop: "max(1.5rem, env(safe-area-inset-top))" }}
+          >
+            <div className="relative w-11 h-11 shrink-0 rounded-full bg-white ring-2 ring-sky-100 overflow-hidden">
+              <Image src="/images/Oxpecker_icon.png" alt="Oxpecker AI" fill sizes="44px" className="object-contain p-1.5" />
+              <span
+                className="absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-white"
+                style={{ backgroundColor: avatarDot }}
+                aria-hidden="true"
+              />
             </div>
-            <h2 className="mt-3 text-xl font-black text-slate-800">Oxpecker AI</h2>
-            <p className="text-sm font-semibold text-slate-500 tabular-nums" aria-live="off">
-              {mm}:{ss}
-              {elapsed >= 150 && <span className="text-red-500"> · সময় প্রায় শেষ</span>}
-            </p>
-            <button
-              type="button"
-              onClick={() => setSpeakerOn((v) => !v)}
-              aria-label={speakerOn ? "স্পিকার বন্ধ করুন" : "স্পিকার চালু করুন"}
-              className="mt-2 w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition-colors"
-            >
-              {speakerOn ? <Volume2 size={20} /> : <VolumeX size={20} />}
-            </button>
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-black text-slate-800 leading-tight">Oxpecker AI</p>
+              {/* Honest engine label: the robotic browser voice is never used
+                  silently, so when it IS used the caller must see it. */}
+              {browserVoice ? (
+                <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-bold leading-tight text-amber-800">
+                  ব্রাউজার ভয়েস
+                </span>
+              ) : (
+                <p className="text-[11.5px] font-semibold leading-tight text-slate-400">
+                  {inCall ? "Azure Neural Voice" : "ভয়েস কল"}
+                </p>
+              )}
+            </div>
+            <div className="text-right">
+              <p className="text-[22px] font-black text-slate-800 tabular-nums leading-none" aria-label="কত সময় ধরে কল চলছে">
+                {mm}:{ss}
+              </p>
+              {nearEnd && <p className="mt-1 text-[11px] font-bold text-red-500">সময় প্রায় শেষ</p>}
+            </div>
           </div>
 
-          {/* Live transcript in large type */}
-          <div className="flex-1 px-6 py-4 overflow-y-auto">
-            {phase === "emergency" && emergency ? (
-              <div className="bg-red-600 text-white rounded-2xl p-5 text-center">
-                <AlertTriangle size={36} className="mx-auto mb-2" />
-                <p className="text-xl font-black">{emergency.condition}</p>
-                <p className="mt-2 text-base">{lastLine}</p>
-                <a
-                  href={`tel:${emergency.callNumber}`}
-                  className="mt-4 flex items-center justify-center gap-2 bg-white text-red-600 font-black px-6 py-3 rounded-xl text-lg"
-                >
-                  <Phone size={20} /> কল করুন {emergency.callNumber}
-                </a>
-              </div>
-            ) : phase === "error" ? (
-              <div className="text-center px-2">
-                <div className="w-16 h-16 mx-auto rounded-full bg-amber-50 flex items-center justify-center text-amber-500">
-                  {micDenied ? <MicOff size={30} /> : <AlertTriangle size={30} />}
-                </div>
-                <p className="mt-4 text-lg font-bold text-slate-700 leading-relaxed">{errorText}</p>
-                {micDenied && (
-                  <button
-                    type="button"
-                    onClick={() => { setPhase("idle"); setErrorText(""); }}
-                    className="mt-4 px-6 py-3 rounded-full bg-green-500 text-white font-bold text-base hover:bg-green-600 active:scale-95 transition-all"
-                  >
-                    আবার চেষ্টা করুন
-                  </button>
-                )}
-              </div>
-            ) : (
-              <>
-                {userLine && (
-                  <p className="text-base text-slate-400 font-medium mb-2 text-right">আপনি: {userLine}</p>
-                )}
-                <p className="text-[22px] leading-relaxed font-bold text-slate-800" aria-live="polite">
-                  {lastLine}
-                </p>
-                <p className="mt-4 text-[13px] text-slate-400 font-medium">
-                  এই সহকারী ডাক্তার নয় — জরুরি অবস্থায় সরাসরি হাসপাতালে যান বা ৯৯৯-এ কল করুন।
-                </p>
-              </>
+          {/* CENTRE — the popup zone: status, the live waveform and the same
+              mm:ss clock as the header (one clock, shown twice: the owner asked
+              for the seconds to be visible in the popup too). Fixed height, so
+              a long Bengali line can never push it around. */}
+          <div className="px-5 pt-4 pb-1 shrink-0">
+            <p className="text-center text-[20px] font-black text-slate-800" aria-live="polite">
+              {statusText}
+            </p>
+            <div className="mt-1">
+              <VoiceWaveform
+                level={waveformLevel}
+                active={waveActive}
+                color={phase === "speaking" ? "bg-sky-500" : "bg-[#25D366]"}
+              />
+            </div>
+            <p
+              className="mt-1 text-center text-[13px] font-bold tabular-nums text-slate-400"
+              aria-label="কত সময় ধরে কল চলছে"
+            >
+              {mm}:{ss}
+              {warned && <span className="ml-2 text-red-500">সময় প্রায় শেষ</span>}
+            </p>
+            {phase === "connecting" && (
+              <p className="mt-1 flex items-center justify-center gap-2 text-[13px] font-semibold text-slate-400">
+                <Loader2 size={15} className="animate-spin" /> মাইক্রোফোন চালু হচ্ছে…
+              </p>
             )}
           </div>
 
-          {/* Controls: big mic + big red end call */}
-          <div className="px-6 pb-8 pt-2 flex flex-col items-center gap-4">
-            {phase !== "error" && phase !== "emergency" && (
+          {/* TIMELINE — a record for helpers; audio is what leads.
+              The newest line sits just above the controls (mt-auto), so the
+              caller's eye never has to chase a growing list downwards. */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 flex flex-col">
+            <div className="mt-auto w-full">{body}</div>
+          </div>
+
+          {/* BOTTOM — exactly three controls while the call is live. Once it has
+              ended the panel above owns the actions, so the mic/speaker/end row
+              is removed rather than left there doing nothing. */}
+          {!(ended && !inCall) && (
+            <div
+              className="px-5 pt-3 border-t border-slate-100 bg-slate-50 shrink-0"
+              style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
+            >
+              <div className="flex items-start justify-center gap-7 sm:gap-9">
+                <ControlButton
+                  onClick={toggleMute}
+                  on={muted}
+                  label={muted ? "আনমিউট" : "মিউট"}
+                  icon={muted ? <MicOff size={24} /> : <Mic size={24} />}
+                />
+                <ControlButton
+                  onClick={toggleSpeaker}
+                  on={!loud}
+                  label={loud ? "স্পিকার" : "ইয়ারপিস"}
+                  icon={loud ? <Volume2 size={24} /> : <Volume1 size={24} />}
+                />
+                <ControlButton onClick={() => endCall("user")} danger label="শেষ" icon={<PhoneOff size={26} />} />
+              </div>
+            </div>
+          )}
+
+          {/* Shown ONLY if the browser itself blocked audio (autoplay policy). */}
+          {needsTap && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/85 backdrop-blur-[2px] sm:rounded-[28px]">
               <button
                 type="button"
-                onClick={handleMicTap}
-                disabled={phase === "thinking" || phase === "speaking" || phase === "connecting"}
-                aria-label={phase === "recording" ? "শোনা বন্ধ করুন" : "কথা বলুন"}
-                className={`w-[72px] h-[72px] rounded-full flex items-center justify-center text-white shadow-lg transition-all active:scale-95 ${
-                  phase === "recording"
-                    ? "bg-red-500 animate-pulse"
-                    : "bg-green-500 hover:bg-green-600 disabled:bg-slate-300"
-                }`}
+                onClick={() => void handleTap()}
+                className="flex flex-col items-center gap-3 px-8 py-6 rounded-3xl bg-sky-600 text-white font-bold text-lg shadow-xl active:scale-95 transition-all"
               >
-                {phase === "thinking" || phase === "connecting" ? (
-                  <Loader2 size={30} className="animate-spin" />
-                ) : phase === "recording" ? (
-                  <MicOff size={30} />
-                ) : (
-                  <Mic size={30} />
-                )}
+                <VolumeX size={30} />
+                শব্দ শুনতে এখানে একবার ট্যাপ করুন
               </button>
-            )}
-            <p className="text-sm font-semibold text-slate-500">
-              {phase === "recording"
-                ? "শুনছি… বলা শেষ হলে আবার চাপ দিন"
-                : phase === "thinking"
-                  ? "ভাবছি…"
-                  : phase === "speaking"
-                    ? "বলছি…"
-                    : phase === "connecting"
-                      ? "সংযোগ হচ্ছে…"
-                      : "মাইক চেপে কথা বলুন"}
-            </p>
-            <button
-              type="button"
-              onClick={endCall}
-              aria-label="কল শেষ করুন"
-              className="w-[72px] h-[72px] rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center shadow-lg active:scale-95 transition-all"
-            >
-              <PhoneOff size={30} />
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       </motion.div>
     </AnimatePresence>

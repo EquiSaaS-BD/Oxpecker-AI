@@ -139,9 +139,29 @@ export function AppointmentPass({ data }: { data: PassData }) {
 
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row gap-3">
-          <button className="flex-1 h-12 bg-white hover:bg-slate-50 text-slate-900 rounded-[12px] font-bold text-[14px] transition-colors flex items-center justify-center gap-2">
-            <Download size={18} /> Download Memo
-          </button>
+          {isBed ? (
+            // Bed bookings have no printable pass yet: the button says so instead
+            // of looking clickable and doing nothing.
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              className="flex-1 h-12 bg-slate-50 text-slate-400 rounded-[12px] font-bold text-[14px] flex items-center justify-center gap-2 cursor-not-allowed"
+            >
+              <Download size={18} /> Memo not available for bed bookings
+            </button>
+          ) : (
+            // Opens the printable pass for THIS appointment — the same record the
+            // card shows, so the printed slip can never disagree with it.
+            <a
+              href={`/voice-slip/${encodeURIComponent(data.id)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 h-12 bg-white hover:bg-slate-50 text-slate-900 rounded-[12px] font-bold text-[14px] transition-colors flex items-center justify-center gap-2"
+            >
+              <Download size={18} /> Download Memo
+            </a>
+          )}
         </div>
 
       </div>

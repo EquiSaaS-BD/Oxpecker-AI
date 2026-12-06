@@ -22,7 +22,17 @@ const EMERGENCY_PATTERNS: {
   firstAid: string[];
 }[] = [
   {
-    keywords: ['heart attack', 'chest pain', 'বুকে ব্যথা', 'হার্ট অ্যাটাক', 'হার্ট এটাক', 'বুকে চাপ'],
+    keywords: [
+      'heart attack', 'chest pain', 'বুকে ব্যথা', 'হার্ট অ্যাটাক', 'হার্ট এটাক', 'বুকে চাপ',
+      // Natural spoken Bengali variants (colloquial word order/intensifiers).
+      // The vowel sign after য is OPTIONAL: "ব্যথা" is the standard spelling and
+      // "ব্যাথা" a common variant — a mandatory [া] here matched only the latter
+      // and missed "বুকে খুব ব্যথা হচ্ছে".
+      /বুক[েে]র?\s*(মধ্যে\s*)?(খুব|প্রচণ্ড|তীব্র|অনেক)?\s*ব্য[া]?থ[া]?/,
+      /বুকে\s*.{0,12}ব্য[া]?থ[া]?/,
+      // Banglish / romanised: "amar buke betha", "chest e betha"
+      /\b(buke|buk|chest|chati)[a-z]*\b.{0,18}\b(betha|batha|byatha|beyatha|pain|betha)\b/,
+    ],
     condition: 'Suspected Heart Attack / Chest Pain',
     severity: 'critical',
     message: 'Call emergency services (999) immediately. Do not wait.',
@@ -35,7 +45,12 @@ const EMERGENCY_PATTERNS: {
     ],
   },
   {
-    keywords: ['stroke', 'স্ট্রোক', 'face drooping', 'মুখ বেঁকে', 'arm weakness', 'speech difficulty', 'কথা জড়িয়ে'],
+    keywords: [
+      'stroke', 'স্ট্রোক', 'face drooping', 'মুখ বেঁকে', 'arm weakness', 'speech difficulty', 'কথা জড়িয়ে',
+      // Banglish: "mukh beke geche", "kotha joriye jacche"
+      /\b(mukh|muk)\b.{0,12}\b(beke|beke geche|boka)\b/,
+      /\b(kotha|katha)\b.{0,14}\b(joriye|joriye geche|bolte parchi na)\b/,
+    ],
     condition: 'Suspected Stroke',
     severity: 'critical',
     message: 'FAST: Face drooping, Arm weakness, Speech difficulty, Time to call 999.',
@@ -48,7 +63,13 @@ const EMERGENCY_PATTERNS: {
     ],
   },
   {
-    keywords: ['can\'t breathe', 'difficulty breathing', 'শ্বাস নিতে পারছি না', 'শ্বাসকষ্ট', 'suffocating', 'choking', 'গলায় আটকে'],
+    keywords: [
+      "can't breathe", 'difficulty breathing', 'শ্বাস নিতে পারছি না', 'শ্বাসকষ্ট', 'suffocating', 'choking', 'গলায় আটকে',
+      // Natural spoken variants: "শ্বাস নিতে কষ্ট হচ্ছে", "শ্বাস নিতে পারছি না", "শ্বাস বন্ধ"
+      /শ্বাস\s*(নিতে|নেওয়ার|নেওয়া)?\s*(খুব\s*)?(কষ্ট|পারছ[িে]? ?না|বন্ধ)/,
+      // Banglish: "shash nite kosto", "saas bondho"
+      /\b(shash|saas|sash|shas)\b.{0,20}\b(kosto|kosto|kosto|problem|bondho|bond|parchi na|parci na)\b/,
+    ],
     condition: 'Breathing Difficulty / Choking',
     severity: 'critical',
     message: 'Seek immediate medical help. Call 999.',
@@ -62,7 +83,11 @@ const EMERGENCY_PATTERNS: {
     ],
   },
   {
-    keywords: ['heavy bleeding', 'অতিরিক্ত রক্তপাত', 'রক্ত বন্ধ হচ্ছে না', 'blood won\'t stop', 'severe bleeding'],
+    keywords: [
+      'heavy bleeding', 'অতিরিক্ত রক্তপাত', 'রক্ত বন্ধ হচ্ছে না', 'blood won\'t stop', 'severe bleeding',
+      // Banglish: "onek rokto jacche", "rokto bondh hocche na"
+      /\b(rokto|blood)\b.{0,16}\b(jacche|jacche|bondh|bondho|thamate parchi na|onek)\b/,
+    ],
     condition: 'Severe Bleeding',
     severity: 'critical',
     message: 'Apply direct pressure to wound. Call 999 immediately.',
@@ -76,7 +101,7 @@ const EMERGENCY_PATTERNS: {
     ],
   },
   {
-    keywords: ['seizure', 'খিঁচুনি', 'convulsion', 'fitting', 'মৃগী রোগ'],
+    keywords: ['seizure', 'খিঁচুনি', 'convulsion', 'fitting', 'মৃগী রোগ', /\b(khichuni|khichuni|mirgi)\b/],
     condition: 'Seizure / Convulsion',
     severity: 'critical',
     message: 'Do not restrain. Clear the area. Call 999 if seizure lasts >5 minutes.',
@@ -90,7 +115,12 @@ const EMERGENCY_PATTERNS: {
     ],
   },
   {
-    keywords: ['unconscious', 'অজ্ঞান', 'জ্ঞান হারিয়ে', 'passed out', 'not responding', 'fainted'],
+    keywords: [
+      'unconscious', 'অজ্ঞান', 'জ্ঞান হারিয়ে', 'passed out', 'not responding', 'fainted',
+      // Banglish: "pore geche", "gyan haraiye feleche"
+      /\b(pore|poria)\b.{0,10}\b(geche|gechi|gese|gesi|gache)\b/,
+      /\b(gyan|gyaan)\b.{0,14}\b(haraiye|hariye|harie|chole geche)\b/,
+    ],
     condition: 'Loss of Consciousness',
     severity: 'critical',
     message: 'Check breathing. Place in recovery position. Call 999.',
@@ -144,7 +174,12 @@ const EMERGENCY_PATTERNS: {
     ],
   },
   {
-    keywords: ['suicide', 'kill myself', 'want to die', 'আত্মহত্যা', 'মরে যেতে চাই', 'বেঁচে থাকতে চাই না'],
+    keywords: [
+      'suicide', 'kill myself', 'want to die', 'আত্মহত্যা', 'মরে যেতে চাই', 'বেঁচে থাকতে চাই না',
+      // Banglish: "nijeke mere felbo", "banchte chai na"
+      /\b(nijeke|nije)\b.{0,12}\b(mere|marte|sesh)\b/,
+      /\b(banchte|bachtay)\b.{0,10}\b(chai na|icche nei)\b/,
+    ],
     condition: 'Mental Health Crisis',
     severity: 'critical',
     message: 'You are not alone. Please call the Kaan Pete Roi helpline: 01779-554391',
@@ -160,6 +195,24 @@ const EMERGENCY_PATTERNS: {
 ];
 
 /**
+ * "বুকে ব্যথা নেই" (no chest pain) must not raise a cardiac emergency, and
+ * neither must "no chest pain". A negation within a short window after the
+ * match (Bengali) or just before it (English) cancels that keyword — the rest
+ * of the sentence is still scanned, so "বুকে ব্যথা নেই কিন্তু শ্বাস নিতে কষ্ট"
+ * still escalates on the breathing clause.
+ */
+const NEGATION_AFTER = /(নেই|নাই|না|নয়|নয়তো)/;
+const NEGATION_BEFORE_EN = /\b(no|not|without|denies|deny)\s+\w*\s*$/i;
+
+function isNegated(text: string, index: number, length: number): boolean {
+  const after = text.slice(index + length, index + length + 14);
+  if (NEGATION_AFTER.test(after)) return true;
+  const before = text.slice(Math.max(0, index - 18), index);
+  if (NEGATION_BEFORE_EN.test(before)) return true;
+  return false;
+}
+
+/**
  * Scans a message for emergency keywords
  * Returns detection result or null if no emergency found
  */
@@ -168,20 +221,29 @@ export function detectEmergency(message: string): EmergencyDetection | null {
 
   for (const pattern of EMERGENCY_PATTERNS) {
     for (const keyword of pattern.keywords) {
-      const matches = keyword instanceof RegExp
-        ? keyword.test(lowerMessage)
-        : lowerMessage.includes(keyword.toLowerCase());
-
-      if (matches) {
-        return {
-          isEmergency: true,
-          condition: pattern.condition,
-          severity: pattern.severity,
-          message: pattern.message,
-          callNumber: '999',
-          firstAid: pattern.firstAid,
-        };
+      let index = -1;
+      let length = 0;
+      if (keyword instanceof RegExp) {
+        const m = keyword.exec(lowerMessage);
+        if (m) {
+          index = m.index;
+          length = m[0].length;
+        }
+      } else {
+        index = lowerMessage.indexOf(keyword.toLowerCase());
+        length = keyword.length;
       }
+      if (index < 0) continue;
+      if (isNegated(lowerMessage, index, length)) continue;
+
+      return {
+        isEmergency: true,
+        condition: pattern.condition,
+        severity: pattern.severity,
+        message: pattern.message,
+        callNumber: '999',
+        firstAid: pattern.firstAid,
+      };
     }
   }
 

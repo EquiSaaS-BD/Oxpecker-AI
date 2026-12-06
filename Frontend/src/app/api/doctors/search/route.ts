@@ -23,141 +23,6 @@ interface Doctor {
 }
 
 // ============================================
-// Mock Data - Realistic Bangladeshi Doctors
-// ============================================
-
-const doctors: Doctor[] = [
-  {
-    id: 'doc-001',
-    name: 'Prof. Dr. Md. Rafiqul Islam',
-    degree: 'MBBS, FCPS (Medicine), MD (Cardiology)',
-    speciality: 'Cardiology',
-    experience: 22,
-    hospital: 'National Heart Foundation Hospital & Research Institute',
-    consultationFee: 1500,
-    languages: ['Bangla', 'English'],
-    location: 'Mirpur, Dhaka',
-    rating: 4.8,
-    reviewCount: 342,
-    photoUrl: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=300&h=300&fit=crop',
-    videoConsult: true,
-    gender: null,
-  },
-  {
-    id: 'doc-002',
-    name: 'Dr. Farzana Akter',
-    degree: 'MBBS, BCS (Health), FCPS (Gynaecology & Obstetrics)',
-    speciality: 'Gynaecology & Obstetrics',
-    experience: 14,
-    hospital: 'Bangabandhu Sheikh Mujib Medical University (BSMMU)',
-    consultationFee: 1200,
-    languages: ['Bangla', 'English'],
-    location: 'Shahbag, Dhaka',
-    rating: 4.7,
-    reviewCount: 287,
-    photoUrl: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=300&h=300&fit=crop',
-    videoConsult: true,
-    gender: null,
-  },
-  {
-    id: 'doc-003',
-    name: 'Dr. Tanvir Hossain',
-    degree: 'MBBS, MS (Orthopaedics)',
-    speciality: 'Orthopaedics',
-    experience: 10,
-    hospital: 'National Institute of Traumatology & Orthopaedic Rehabilitation (NITOR)',
-    consultationFee: 1000,
-    languages: ['Bangla', 'English', 'Hindi'],
-    location: 'Sher-e-Bangla Nagar, Dhaka',
-    rating: 4.5,
-    reviewCount: 198,
-    photoUrl: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=300&h=300&fit=crop',
-    videoConsult: false,
-    gender: null,
-  },
-  {
-    id: 'doc-004',
-    name: 'Prof. Dr. Salma Begum',
-    degree: 'MBBS, FCPS (Paediatrics), FRCP (Edinburgh)',
-    speciality: 'Paediatrics',
-    experience: 25,
-    hospital: 'Dhaka Shishu (Children) Hospital',
-    consultationFee: 1500,
-    languages: ['Bangla', 'English'],
-    location: 'Sher-e-Bangla Nagar, Dhaka',
-    rating: 4.9,
-    reviewCount: 510,
-    photoUrl: 'https://images.unsplash.com/photo-1594824432258-2022d4f3b14b?w=300&h=300&fit=crop',
-    videoConsult: true,
-    gender: null,
-  },
-  {
-    id: 'doc-005',
-    name: 'Dr. Abul Kalam Azad',
-    degree: 'MBBS, FCPS (Dermatology & Venereology)',
-    speciality: 'Dermatology',
-    experience: 12,
-    hospital: 'Square Hospital',
-    consultationFee: 1200,
-    languages: ['Bangla', 'English'],
-    location: 'Panthapath, Dhaka',
-    rating: 4.6,
-    reviewCount: 215,
-    photoUrl: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?w=300&h=300&fit=crop',
-    videoConsult: true,
-    gender: null,
-  },
-  {
-    id: 'doc-006',
-    name: 'Dr. Nazmul Haque',
-    degree: 'MBBS, MD (Neurology)',
-    speciality: 'Neurology',
-    experience: 16,
-    hospital: 'National Institute of Neurosciences & Hospital',
-    consultationFee: 1300,
-    languages: ['Bangla', 'English'],
-    location: 'Agargaon, Dhaka',
-    rating: 4.7,
-    reviewCount: 178,
-    photoUrl: 'https://images.unsplash.com/photo-1582750433449-648ed127bb54?w=300&h=300&fit=crop',
-    videoConsult: false,
-    gender: null,
-  },
-  {
-    id: 'doc-007',
-    name: 'Dr. Hasina Akhter',
-    degree: 'MBBS, BCS (Health), FCPS (Medicine), MD (Gastroenterology)',
-    speciality: 'Gastroenterology',
-    experience: 18,
-    hospital: 'United Hospital',
-    consultationFee: 1500,
-    languages: ['Bangla', 'English'],
-    location: 'Gulshan, Dhaka',
-    rating: 4.8,
-    reviewCount: 264,
-    photoUrl: 'https://images.unsplash.com/photo-1651008376811-b90baee60c1f?w=300&h=300&fit=crop',
-    videoConsult: true,
-    gender: null,
-  },
-  {
-    id: 'doc-008',
-    name: 'Dr. Shahriar Kabir',
-    degree: 'MBBS, FCPS (ENT)',
-    speciality: 'ENT (Ear, Nose & Throat)',
-    experience: 9,
-    hospital: 'Labaid Specialized Hospital',
-    consultationFee: 800,
-    languages: ['Bangla', 'English', 'Urdu'],
-    location: 'Dhanmondi, Dhaka',
-    rating: 4.4,
-    reviewCount: 132,
-    photoUrl: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=300&h=300&fit=crop',
-    videoConsult: true,
-    gender: null,
-  },
-];
-
-// ============================================
 // GET /api/doctors/search
 // ============================================
 
@@ -193,12 +58,19 @@ export async function GET(request: NextRequest) {
       reviewCount: r.reviewCount,
       photoUrl: r.photoUrl || 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=300&h=300&fit=crop',
       videoConsult: r.videoConsult,
-      gender: r.gender ?? null,
+      gender: (r as any).gender ?? null,
     }));
-  } catch {}
+  } catch (err) {
+    // NEVER substitute sample doctors. A failed query is reported as a failure,
+    // with the real Prisma error in the server log, so the UI can say so honestly.
+    console.error('[doctors/search] database query failed:', err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: 'ডাক্তারের তালিকা এখন লোড করা যাচ্ছে না, একটু পরে আবার চেষ্টা করুন।' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
 
-  const existingIds = new Set(dbDoctors.map((d) => d.id));
-  let results = [...dbDoctors, ...doctors.filter((d) => !existingIds.has(d.id))];
+  let results = dbDoctors;
 
   // Filter by speciality
   if (speciality) {

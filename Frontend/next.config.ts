@@ -98,6 +98,16 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // Call cues are preloaded on mount; a warm cache keeps the first cue instant.
+        source: "/sounds/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
     ];
   },
 };

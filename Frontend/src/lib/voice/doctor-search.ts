@@ -1,9 +1,14 @@
 /**
  * Voice doctor search — the ONLY source of doctor data for the voice flow.
- * Uses the same Prisma query as GET /api/doctors/search (active doctors from
- * the database). It deliberately does NOT use the search route's hard-coded
- * seed fallback or any mock JSON file: if the database has no matching
- * doctor, the assistant must say so honestly instead of inventing one.
+ *
+ * REAL DATA ONLY. The previous version merged `mockDoctors` into every result,
+ * and that directory is not a directory: `mockData.ts` generates BMDC numbers
+ * (`(index * 383 + 14321) % 85000`), room numbers, coordinates, ratings and a
+ * shared phone number arithmetically. Offering those as bookable doctors is
+ * unsafe, and it is why the assistant "felt like a demo". They are gone.
+ *
+ * A database failure is NOT the same as "no match", and must never be disguised
+ * as one: it throws DoctorDirectoryUnavailableError so the caller can say so.
  *
  * Ranking is deterministic code (Master Prompt), never the model's choice:
  *   specialty filter → preference filters (female doctor, budget ceiling)
@@ -11,6 +16,14 @@
  *   → earliest available slot.
  */
 import { prisma, withDbTimeout } from "@/lib/prisma";
+
+/** The directory could not be read — distinct from "no doctor matched". */
+export class DoctorDirectoryUnavailableError extends Error {
+  constructor(public readonly reason?: unknown) {
+    super("doctor_directory_unavailable");
+    this.name = "DoctorDirectoryUnavailableError";
+  }
+}
 
 export interface VoiceDoctor {
   id: string;
@@ -22,6 +35,8 @@ export interface VoiceDoctor {
   consultationFee: number;
   gender: string | null;
   rating: number;
+  /** Years in practice, when the directory states it (0 = not stated). */
+  experience: number;
   distanceKm: number | null;
   slots: VoiceSlot[];
 }
@@ -93,14 +108,21 @@ export function extractSlots(raw: unknown): VoiceSlot[] {
 }
 
 export async function searchDoctorsForVoice(params: DoctorSearchParams): Promise<VoiceDoctor[]> {
-  const rows = await withDbTimeout(
-    prisma.doctor.findMany({
-      where: { isActive: true },
-      orderBy: { rating: "desc" },
-      take: 100,
-    }),
-    2500
-  );
+  let rows: any[];
+  try {
+    rows = await withDbTimeout(
+      prisma.doctor.findMany({
+        where: { isActive: true },
+        orderBy: { rating: "desc" },
+        take: 100,
+      }),
+      2500
+    );
+  } catch (err) {
+    // Never silently return an empty list: that reads as "no doctor exists",
+    // which is a different and much worse lie than "the directory is down".
+    throw new DoctorDirectoryUnavailableError(err);
+  }
 
   let results: VoiceDoctor[] = rows.map((r: any) => ({
     id: r.id,
@@ -112,6 +134,7 @@ export async function searchDoctorsForVoice(params: DoctorSearchParams): Promise
     consultationFee: r.consultationFee,
     gender: r.gender ?? null,
     rating: r.rating,
+    experience: Number(r.experience) || 0,
     distanceKm:
       params.userLat != null && params.userLng != null && r.lat != null && r.lng != null
         ? haversineKm(params.userLat, params.userLng, r.lat, r.lng)
@@ -157,6 +180,11 @@ export async function searchDoctorsForVoice(params: DoctorSearchParams): Promise
   return results.slice(0, params.limit ?? 3);
 }
 
+/**
+ * Look up one doctor by id. Returns null when the row is absent or the database
+ * cannot be read — the booking route treats both as "no longer available" and
+ * refuses to book, which is the only safe answer.
+ */
 export async function getDoctorById(id: string): Promise<VoiceDoctor | null> {
   const r = await withDbTimeout(prisma.doctor.findUnique({ where: { id } }), 2000).catch(() => null);
   if (!r || !r.isActive) return null;
@@ -168,8 +196,9 @@ export async function getDoctorById(id: string): Promise<VoiceDoctor | null> {
     hospital: r.hospital,
     location: r.location,
     consultationFee: r.consultationFee,
-    gender: r.gender ?? null,
+    gender: (r as any).gender ?? null,
     rating: r.rating,
+    experience: Number(r.experience) || 0,
     distanceKm: null,
     slots: extractSlots(r.availableSlots),
   };

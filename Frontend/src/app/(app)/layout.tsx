@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Sidebar } from "@/components/chat/Sidebar";
 import { ContextPanel } from "@/components/chat/ContextPanel";
-import { Menu, Phone } from "lucide-react";
+import { Menu } from "lucide-react";
+import { FaPhoneIcon } from "@/components/icons/FaPhoneIcon";
 import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -95,9 +96,9 @@ export default function AppLayout({
                   <Link
                     href="/chat?voice=1"
                     aria-label="কল করুন"
-                    className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-green-500 text-white text-sm font-bold shadow-sm hover:bg-green-600 active:scale-95 transition-all shrink-0"
+                    className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#25D366] text-white text-sm font-bold shadow-sm hover:bg-[#1FB855] active:scale-95 transition-all shrink-0"
                   >
-                    <Phone size={16} strokeWidth={2.5} />
+                    <FaPhoneIcon size={14} />
                     কল
                   </Link>
                 ) : (
@@ -121,8 +122,18 @@ export default function AppLayout({
 
             {/* Desktop Top-Right Profile (Visible >= 2xl) */}
             {!isSpecialRoute && (
-              <div className="hidden 2xl:flex absolute top-4 right-6 z-[60]">
-                <Link 
+              <div className="hidden 2xl:flex absolute top-4 right-6 z-[60] items-center gap-3">
+                {showVoiceCall && (
+                  <Link
+                    href="/chat?voice=1"
+                    aria-label="কল করুন"
+                    className="flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#25D366] text-white text-sm font-bold shadow-md hover:bg-[#1FB855] active:scale-95 transition-all shrink-0"
+                  >
+                    <FaPhoneIcon size={14} />
+                    কল করুন
+                  </Link>
+                )}
+                <Link
                   href="/settings"
                   className="w-10 h-10 rounded-full bg-sky-600 text-white flex items-center justify-center text-sm font-black overflow-hidden border-2 border-white shadow-md hover:scale-105 transition-transform relative"
                   title={user?.name || "User Profile"}
