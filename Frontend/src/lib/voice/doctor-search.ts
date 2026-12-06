@@ -186,7 +186,12 @@ export async function searchDoctorsForVoice(params: DoctorSearchParams): Promise
  * refuses to book, which is the only safe answer.
  */
 export async function getDoctorById(id: string): Promise<VoiceDoctor | null> {
-  const r = await withDbTimeout(prisma.doctor.findUnique({ where: { id } }), 2000).catch(() => null);
+  let r: Awaited<ReturnType<typeof prisma.doctor.findUnique>>;
+  try {
+    r = await withDbTimeout(prisma.doctor.findUnique({ where: { id } }), 2000);
+  } catch (err) {
+    throw new DoctorDirectoryUnavailableError(err);
+  }
   if (!r || !r.isActive) return null;
   return {
     id: r.id,

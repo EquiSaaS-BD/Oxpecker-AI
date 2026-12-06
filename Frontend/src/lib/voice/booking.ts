@@ -11,6 +11,7 @@ import { Prisma } from "@prisma/client";
 import { prisma, withDbTimeout } from "@/lib/prisma";
 import type { SessionUser } from "@/lib/server-auth";
 import type { VoiceDoctor, VoiceSlot } from "./doctor-search";
+import { DoctorDirectoryUnavailableError } from "./doctor-search";
 
 export interface VoiceSlip {
   appointmentId: string;
@@ -86,41 +87,6 @@ function slotDateTime(slot: VoiceSlot | null): Date {
   return d;
 }
 
-/**
- * The voice flow may offer a doctor from the bundled directory, which is a real
- * directory entry but not necessarily a row in the Doctor table. Appointment
- * has a foreign key to Doctor, so the row is materialised here (once) before
- * the appointment is written. Without this, every booking for a directory-only
- * doctor fails on the foreign key.
- */
-async function ensureDoctorRow(doctor: VoiceDoctor): Promise<void> {
-  const existing = await withDbTimeout(
-    prisma.doctor.findUnique({ where: { id: doctor.id }, select: { id: true } }),
-    2000
-  ).catch(() => null);
-  if (existing) return;
-  await withDbTimeout(
-    prisma.doctor.create({
-      data: {
-        id: doctor.id,
-        organizationId: "org-default",
-        name: doctor.name,
-        degree: doctor.degree || doctor.speciality,
-        speciality: doctor.speciality,
-        experience: doctor.experience || 0,
-        hospital: doctor.hospital,
-        consultationFee: doctor.consultationFee,
-        languages: ["Bangla", "English"],
-        location: doctor.location,
-        rating: doctor.rating,
-        gender: doctor.gender,
-        isActive: true,
-      },
-    }),
-    3000
-  );
-}
-
 export async function createVoiceBooking(args: {
   user: SessionUser;
   doctor: VoiceDoctor;
@@ -130,36 +96,47 @@ export async function createVoiceBooking(args: {
   symptomSummary: string;
 }): Promise<VoiceSlip> {
   const { user, doctor, slot } = args;
+  let activeDoctor;
+  try {
+    activeDoctor = await withDbTimeout(
+      prisma.doctor.findUnique({ where: { id: doctor.id }, select: { id: true, isActive: true } }),
+      2000
+    );
+  } catch (err) {
+    throw new DoctorDirectoryUnavailableError(err);
+  }
+  if (!activeDoctor?.isActive) throw new Error("doctor_unavailable");
+
   const patient = await resolvePatient(user, args.phone, args.patientName);
   const dateTime = slotDateTime(slot);
 
-  // The clash check and the insert must be ONE atomic step. Previously they were
+  // The live Doctor row, clash check, and insert must be one atomic step.
+  // A doctor removed or deactivated after being suggested must never be
+  // recreated from stale session data.
+  // The clash check and insert must be ONE atomic step. Previously they were
   // two statements, so two callers confirming at the same moment could both read
   // "free" and both write — a double booking. Serializable isolation makes the
   // second transaction fail and retry, where it then sees the clash.
-  await ensureDoctorRow(doctor);
-
   const slotPublished = Boolean(slot?.published && slot?.dateTimeISO);
 
   const bookOnce = async (): Promise<{ appointment: any; finalDateTime: Date; finalSlotLabel: string }> =>
     prisma.$transaction(
       async (tx) => {
+        const liveDoctor = await tx.doctor.findUnique({
+          where: { id: doctor.id },
+          select: { id: true, isActive: true },
+        });
+        if (!liveDoctor?.isActive) throw new Error("doctor_unavailable");
+
         const clash = await tx.appointment.findFirst({
           where: { doctorId: doctor.id, dateTime, status: { not: "cancelled" } },
         });
 
-        // If this exact doctor+time is already taken, move to the doctor's next
-        // published slot; if there is none, refuse rather than double-book.
-        let finalDateTime = dateTime;
-        let finalSlotLabel = slot?.label || dateTime.toLocaleString("bn-BD");
-        if (clash) {
-          const next = doctor.slots.find(
-            (s) => s.dateTimeISO && Date.parse(s.dateTimeISO) > dateTime.getTime()
-          );
-          if (!next?.dateTimeISO) throw new Error("slot_taken");
-          finalDateTime = new Date(next.dateTimeISO);
-          finalSlotLabel = next.label;
-        }
+        // Never silently move a confirmed booking to a different time. Ask the
+        // caller to choose and confirm another published slot.
+        if (clash) throw new Error("slot_taken");
+        const finalDateTime = dateTime;
+        const finalSlotLabel = slot?.label || dateTime.toLocaleString("bn-BD");
 
         const appointment = await tx.appointment.create({
           data: {

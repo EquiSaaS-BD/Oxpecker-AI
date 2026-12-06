@@ -556,6 +556,42 @@ export function VoiceCallScreen({
         if (!isLive(id)) return;
         failuresRef.current = 0;
         if (data.lang) langRef.current = data.lang;
+
+        if (data.bookingPending === true && typeof data.bookingDoctorId === "string") {
+          let bookingResponse: Response | null = null;
+          for (let attempt = 1; attempt <= 2 && !bookingResponse; attempt++) {
+            try {
+              bookingResponse = await fetch("/api/ai/voice/booking", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  sessionId: sessionIdRef.current,
+                  doctorId: data.bookingDoctorId,
+                  confirmed: true,
+                }),
+                signal: abortRef.current?.signal,
+              });
+            } catch (error) {
+              if (isAbort(error)) return;
+              console.error(`[Oxpecker Voice] code=VOICE_BOOKING_REQUEST_FAILED attempt=${attempt} reason=${error instanceof Error ? error.message : String(error)}`);
+            }
+          }
+          if (bookingResponse) {
+            const bookingData = await bookingResponse.json().catch(() => ({}));
+            data.reply = String(bookingData.reply || bookingData.error || "বুকিংয়ের অবস্থা নিশ্চিত করা যায়নি।");
+            data.speech = null;
+            data.slip = bookingData.success === true ? bookingData.slip : null;
+            if (!bookingResponse.ok) {
+              console.error(`[Oxpecker Voice] code=${bookingData.code || "VOICE_BOOKING_FAILED"} status=${bookingResponse.status}`);
+            }
+          } else {
+            data.reply = "সংযোগে সমস্যা হয়েছে, বুকিংয়ের অবস্থা নিশ্চিত করা যাচ্ছে না। একটু পরে আবার যাচাই করুন।";
+            data.speech = null;
+            data.slip = null;
+            console.error("[Oxpecker Voice] code=VOICE_BOOKING_STATUS_UNKNOWN");
+          }
+        }
+
         const replyAt = performance.now();
         await say(
           id,

@@ -22,7 +22,7 @@ import { detectEmergency } from "@/lib/ai/emergency-detector";
 import { applyDiagnosticClaimRules } from "@/lib/ai-safety-guard";
 import { clampSpokenReply, VOICE_LIMITS } from "./limits";
 import { searchDoctorsForVoice, type VoiceDoctor } from "./doctor-search";
-import { createVoiceBooking, type VoiceSlip } from "./booking";
+import type { VoiceSlip } from "./booking";
 import { elapsedSeconds, endVoiceSession, type VoiceLang, type VoiceSession } from "./session-store";
 import { askBrainJson, type BrainMessage } from "./brain";
 import { detectDialect, dialectPrompt, regionFromPlace, type DialectRegion } from "./dialect";
@@ -270,6 +270,8 @@ export interface VoiceTurnResult {
   emergency: { condition: string; message: string; callNumber: string } | null;
   options: VoiceDoctor[] | null;
   slip: VoiceSlip | null;
+  bookingPending?: boolean;
+  bookingDoctorId?: string;
   sessionEnded: boolean;
   warn150: boolean;
   /** Where the reply text came from (diagnostics / honest degradation). */
@@ -898,44 +900,26 @@ export async function handleVoiceTurn(
         break;
       }
       if (isStrongYes(text)) {
-        try {
-          const slip = await createVoiceBooking({
-            user,
-            doctor: session.selectedDoctor!,
-            slot: session.selectedSlot,
-            phone: session.phone,
-            patientName: session.patientName,
-            symptomSummary: session.symptomSummary,
-          });
-          session.appointmentId = slip.appointmentId;
-          session.bookingReference = slip.reference;
-          session.stage = "done";
-          result = {
-            ...endWith(
-              session,
-              sanitizeSpokenReply(
-                session.lang === "en"
-                  ? `Done. You are booked with ${slip.doctorName}. ${slip.slotPublished ? `Time: ${slip.slotLabel}` : "The clinic will call to confirm the time"}. Your slip is on the screen. Please take any previous prescriptions with you.`
-                  : `হয়ে গেছে। ${slip.doctorName}-এর কাছে আপনার নাম লেখা হয়েছে। ${slip.slotPublished ? `সময় ${slip.slotLabel}` : "সময় নিশ্চিত করতে ক্লিনিক থেকে ফোন করা হবে"}। স্লিপটা স্ক্রিনে দেখাচ্ছি। আগের প্রেসক্রিপশন থাকলে সঙ্গে নিয়ে যাবেন।`
-              ),
-              "directory"
-            ),
-            slip,
-          };
-        } catch (err) {
-          const slotTaken =
-            err instanceof Error && (err.message === "slot_taken" || err.message === "booking_conflict");
+        if (!session.selectedDoctor) {
           result = fixed(
             session,
-            L(
-              session,
-              slotTaken
-                ? { bn: "এই সময়টা ইতিমধ্যে নেওয়া হয়ে গেছে। অন্য কোনো ডাক্তার দেখতে চাইলে নম্বরটা বলুন।", en: "That time has just been taken. Tell me the number if you would like a different doctor." }
-                : { bn: "দুঃখিত, বুকিংটা এখন সম্পন্ন করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন, অথবা হাসপাতালে সরাসরি যোগাযোগ করুন।", en: "Sorry, the booking could not be completed just now. Please try again in a moment, or contact the hospital directly." }
-            ),
+            L(session, { bn: "আগে একজন ডাক্তার বেছে নিই। তালিকা থেকে নম্বরটি বলুন।", en: "Please choose a doctor first. Say the number from the list." }),
             session.options
           );
+          break;
         }
+        result = {
+          ...fixed(
+            session,
+            L(session, {
+              bn: "একটু সময় দিন, বুকিংটা নিশ্চিত করছি।",
+              en: "One moment, I am confirming the booking.",
+            }),
+            session.options
+          ),
+          bookingPending: true,
+          bookingDoctorId: session.selectedDoctor.id,
+        };
       } else if (isNo(text)) {
         session.stage = "options";
         result = fixed(

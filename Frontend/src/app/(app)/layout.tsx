@@ -35,13 +35,17 @@ export default function AppLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [contextPanelOpen, setContextPanelOpen] = useState(false);
   const [voiceCallOpen, setVoiceCallOpen] = useState(false);
+  const [voiceSlip, setVoiceSlip] = useState<VoiceSlipData | null>(null);
   const pathname = usePathname();
   const { user } = useAuth();
   // Voice call entry point: chat page only, behind the feature flag (flag OFF = header unchanged).
   const showVoiceCall = pathname === "/chat" && isVoiceAssistantEnabled();
 
   useEffect(() => {
-    const openVoiceCall = () => setVoiceCallOpen(true);
+    const openVoiceCall = () => {
+      setVoiceSlip(null);
+      setVoiceCallOpen(true);
+    };
     window.addEventListener(OPEN_VOICE_CALL_EVENT, openVoiceCall);
     return () => window.removeEventListener(OPEN_VOICE_CALL_EVENT, openVoiceCall);
   }, []);
@@ -52,6 +56,7 @@ export default function AppLayout({
     const link = target.closest<HTMLAnchorElement>('a[href="/voice-call"]');
     if (!link || !showVoiceCall) return;
     event.preventDefault();
+    setVoiceSlip(null);
     setVoiceCallOpen(true);
   };
 
@@ -121,7 +126,7 @@ export default function AppLayout({
                 {showVoiceCall ? (
                   <button
                     type="button"
-                    onClick={() => setVoiceCallOpen(true)}
+                    onClick={() => { setVoiceSlip(null); setVoiceCallOpen(true); }}
                     aria-label="কল করুন"
                     className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#25D366] text-white text-sm font-bold hover:bg-[#1FB855] shrink-0"
                   >
@@ -153,7 +158,7 @@ export default function AppLayout({
                 {showVoiceCall && (
                   <button
                     type="button"
-                    onClick={() => setVoiceCallOpen(true)}
+                    onClick={() => { setVoiceSlip(null); setVoiceCallOpen(true); }}
                     aria-label="কল করুন"
                     className="flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#25D366] text-white text-sm font-bold hover:bg-[#1FB855] shrink-0"
                   >
@@ -209,8 +214,27 @@ export default function AppLayout({
               open
               variant="page"
               onClose={() => setVoiceCallOpen(false)}
-              onBookingComplete={(_slip: VoiceSlipData) => undefined}
+              onBookingComplete={setVoiceSlip}
             />
+          )}
+
+          {showVoiceCall && !voiceCallOpen && voiceSlip && (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/35 px-4" role="dialog" aria-modal="true" aria-labelledby="voice-booking-title">
+              <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-lg">
+                <h2 id="voice-booking-title" className="text-lg font-bold text-slate-900">বুকিং নিশ্চিত হয়েছে</h2>
+                <p className="mt-3 text-sm text-slate-700">{voiceSlip.doctorName} · {voiceSlip.speciality}</p>
+                <p className="mt-1 text-sm text-slate-600">{voiceSlip.hospital}, {voiceSlip.location}</p>
+                <p className="mt-2 text-sm font-medium text-slate-700">রেফারেন্স: {voiceSlip.reference}</p>
+                <div className="mt-5 flex gap-3">
+                  <Link href={`/voice-slip/${encodeURIComponent(voiceSlip.appointmentId)}`} target="_blank" rel="noopener noreferrer" className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800">
+                    স্লিপ দেখুন
+                  </Link>
+                  <button type="button" onClick={() => setVoiceSlip(null)} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700">
+                    বন্ধ করুন
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
           
         </div>

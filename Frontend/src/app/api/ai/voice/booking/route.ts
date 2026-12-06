@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
 import { createVoiceBooking, getAppointmentPatientContact, getVoiceSlip } from "@/lib/voice/booking";
-import { getDoctorById } from "@/lib/voice/doctor-search";
+import { DoctorDirectoryUnavailableError, getDoctorById } from "@/lib/voice/doctor-search";
 import { getVoiceSession } from "@/lib/voice/session-store";
 import { requireSessionUser } from "@/lib/server-auth";
+import { sanitizeSpokenReply } from "@/lib/voice/conversation";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,18 @@ export async function POST(req: NextRequest) {
   if (!session || session.userId !== auth.user.id) {
     return NextResponse.json({ error: "কলটি শেষ হয়ে গেছে।", sessionEnded: true }, { status: 410 });
   }
+  if (session.appointmentId && session.bookingReference) {
+    const existing = await getVoiceSlip(session.appointmentId);
+    if (existing) {
+      const reply = bookingConfirmation(session.lang, existing.doctorName, existing.slotLabel, existing.slotPublished);
+      return NextResponse.json({ success: true, slip: existing, reply, alreadyBooked: true });
+    }
+    console.error(`[Oxpecker Voice] code=VOICE_BOOKING_SLIP_LOOKUP_FAILED session=${session.id} appointment=${session.appointmentId}`);
+    return NextResponse.json({ error: "বুকিংয়ের অবস্থা এখন নিশ্চিত করা যাচ্ছে না।", code: "VOICE_BOOKING_STATUS_UNKNOWN" }, { status: 503 });
+  }
+  if (session.bookingInProgress) {
+    return NextResponse.json({ error: "বুকিংটি নিশ্চিত করা হচ্ছে। একটু অপেক্ষা করুন।", code: "VOICE_BOOKING_IN_PROGRESS" }, { status: 409 });
+  }
   if (body?.confirmed !== true || session.stage !== "confirm" || !session.selectedDoctor) {
     return NextResponse.json(
       { error: "বুকিংয়ের আগে মুখে স্পষ্ট সম্মতি দরকার। আগে ডাক্তার বেছে নিয়ে 'হ্যাঁ' বলুন।" },
@@ -43,8 +56,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "নির্বাচিত ডাক্তারের সাথে মিলছে না।" }, { status: 400 });
   }
 
-  const doctor = await getDoctorById(body.doctorId);
+  let doctor: Awaited<ReturnType<typeof getDoctorById>>;
+  session.bookingInProgress = true;
+  try {
+    doctor = await getDoctorById(body.doctorId);
+  } catch (error) {
+    session.bookingInProgress = false;
+    if (!(error instanceof DoctorDirectoryUnavailableError)) throw error;
+    console.error(`[Oxpecker Voice] code=VOICE_DOCTOR_LOOKUP_FAILED session=${session.id}`);
+    return NextResponse.json({ error: "ডাক্তারদের তালিকা এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।", code: "VOICE_DOCTOR_LOOKUP_FAILED" }, { status: 503 });
+  }
   if (!doctor) {
+    session.bookingInProgress = false;
     return NextResponse.json({ error: "দুঃখিত, এই ডাক্তার এখন আর তালিকায় নেই।" }, { status: 404 });
   }
 
@@ -59,14 +82,41 @@ export async function POST(req: NextRequest) {
     });
     session.appointmentId = slip.appointmentId;
     session.bookingReference = slip.reference;
+    session.bookingInProgress = false;
     session.stage = "done";
-    return NextResponse.json({ success: true, slip });
-  } catch {
+    const reply = bookingConfirmation(session.lang, slip.doctorName, slip.slotLabel, slip.slotPublished);
+    session.transcript.push({ role: "assistant", text: reply });
+    return NextResponse.json({ success: true, slip, reply });
+  } catch (error) {
+    session.bookingInProgress = false;
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(`[Oxpecker Voice] code=VOICE_BOOKING_WRITE_FAILED session=${session.id} reason=${reason}`);
+    if (reason === "doctor_unavailable") {
+      session.stage = "options";
+      session.selectedDoctor = null;
+      session.selectedSlot = null;
+      return NextResponse.json({ error: "এই ডাক্তার এখন আর বুকিংয়ের জন্য নেই। নতুন করে ডাক্তার বেছে নিন।", code: "VOICE_DOCTOR_UNAVAILABLE" }, { status: 409 });
+    }
+    if (reason === "slot_taken" || reason === "booking_conflict") {
+      session.stage = "options";
+      session.selectedDoctor = null;
+      session.selectedSlot = null;
+      return NextResponse.json({ error: "এই সময়টি আর খালি নেই। অন্য সময় বেছে আবার নিশ্চিত করুন।", code: "VOICE_SLOT_TAKEN" }, { status: 409 });
+    }
+    if (error instanceof DoctorDirectoryUnavailableError) {
+      return NextResponse.json({ error: "ডাক্তারদের তালিকা এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।", code: "VOICE_DOCTOR_LOOKUP_FAILED" }, { status: 503 });
+    }
     return NextResponse.json(
-      { error: "দুঃখিত, বুকিংটা এখন সম্পন্ন করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।" },
+      { error: "দুঃখিত, বুকিংটি হয়নি। একটু পরে আবার চেষ্টা করুন।" },
       { status: 500 }
     );
   }
+}
+
+function bookingConfirmation(lang: "bn" | "en", doctorName: string, slotLabel: string, slotPublished: boolean): string {
+  return sanitizeSpokenReply(lang === "en"
+    ? `Your booking with ${doctorName} is confirmed. ${slotPublished ? `The time is ${slotLabel}.` : "The clinic will call to confirm the time."} Your appointment slip is ready.`
+    : `${doctorName}-এর সঙ্গে আপনার বুকিং নিশ্চিত হয়েছে। ${slotPublished ? `সময় ${slotLabel}।` : "সময় নিশ্চিত করতে ক্লিনিক থেকে ফোন করা হবে।"} আপনার অ্যাপয়েন্টমেন্ট স্লিপ তৈরি হয়েছে।`);
 }
 
 /**

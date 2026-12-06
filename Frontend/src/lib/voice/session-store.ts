@@ -77,6 +77,7 @@ export interface VoiceSession {
   slotPublished: boolean;
   appointmentId: string | null;
   bookingReference: string | null;
+  bookingInProgress: boolean;
   /** Monotonic id of the latest reply, so a stale stream request can be refused. */
   speechSeq: number;
   /** Text of the latest reply, streamed by /api/ai/voice/stream. */
@@ -240,6 +241,7 @@ export function createVoiceSession(init: {
     slotPublished: false,
     appointmentId: null,
     bookingReference: null,
+    bookingInProgress: false,
     speechSeq: 0,
     speechText: "",
     speechTruncated: false,
