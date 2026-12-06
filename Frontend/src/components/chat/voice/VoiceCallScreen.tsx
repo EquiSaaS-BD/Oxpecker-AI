@@ -1182,7 +1182,7 @@ export function VoiceCallScreen({
   // stays in the page; the popup never contains text.
   if (variant === "page") {
     return (
-      <div className="relative flex min-h-[100dvh] flex-col bg-gradient-to-b from-sky-50 via-white to-slate-100">
+      <div className="fixed inset-0 z-[100] flex min-h-[100dvh] flex-col bg-white">
         <div
           className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 sm:px-6"
           style={{ paddingTop: "max(1.25rem, env(safe-area-inset-top))" }}
