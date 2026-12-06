@@ -256,14 +256,6 @@ function ChatContent() {
     }
   }, [rawCategoryParam, resolveCategoryMode]);
 
-  // Header call buttons used to link to /chat?voice=1 (v2 modal). From v3 the
-  // call is its own page in a new tab — forward old links there.
-  useEffect(() => {
-    if (voiceEnabled && searchParams?.get("voice") === "1") {
-      window.location.replace("/voice-call");
-    }
-  }, [searchParams, voiceEnabled]);
-
   // Auto-send query passed via URL parameter e.g. /chat?q=হ্যালো or /chat?category=symptoms&q=মাথা ব্যথা
   useEffect(() => {
     if (initialQuery && initialQuery.trim() && !autoSentRef.current) {

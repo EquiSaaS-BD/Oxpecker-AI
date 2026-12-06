@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sidebar } from "@/components/chat/Sidebar";
 import { ContextPanel } from "@/components/chat/ContextPanel";
 import { Menu } from "lucide-react";
@@ -18,6 +18,14 @@ import { ChatHistoryProvider } from "@/context/ChatHistoryContext";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { HealthPassActivationBanner } from "@/components/health-card/HealthPassActivationBanner";
+import dynamic from "next/dynamic";
+import { OPEN_VOICE_CALL_EVENT } from "@/lib/voice/call-events";
+import type { VoiceSlipData } from "@/components/chat/voice/VoiceCallScreen";
+
+const LazyVoiceCallScreen = dynamic(
+  () => import("@/components/chat/voice/VoiceCallScreen").then((module) => module.VoiceCallScreen),
+  { ssr: false }
+);
 
 export default function AppLayout({
   children,
@@ -26,10 +34,26 @@ export default function AppLayout({
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [contextPanelOpen, setContextPanelOpen] = useState(false);
+  const [voiceCallOpen, setVoiceCallOpen] = useState(false);
   const pathname = usePathname();
   const { user } = useAuth();
   // Voice call entry point: chat page only, behind the feature flag (flag OFF = header unchanged).
   const showVoiceCall = pathname === "/chat" && isVoiceAssistantEnabled();
+
+  useEffect(() => {
+    const openVoiceCall = () => setVoiceCallOpen(true);
+    window.addEventListener(OPEN_VOICE_CALL_EVENT, openVoiceCall);
+    return () => window.removeEventListener(OPEN_VOICE_CALL_EVENT, openVoiceCall);
+  }, []);
+
+  const onAppClickCapture = (event: React.MouseEvent) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const link = target.closest<HTMLAnchorElement>('a[href="/voice-call"]');
+    if (!link || !showVoiceCall) return;
+    event.preventDefault();
+    setVoiceCallOpen(true);
+  };
 
   const isPublicDiscoveryRoute = 
     pathname === "/doctors" || pathname.startsWith("/doctors/") || 
@@ -61,7 +85,7 @@ export default function AppLayout({
   return (
     <AuthGuard>
       <ChatHistoryProvider>
-        <div className="flex h-screen overflow-hidden bg-[#F8FAFC]">
+        <div className="flex h-screen overflow-hidden bg-[#F8FAFC]" onClickCapture={onAppClickCapture}>
           
           {/* 1. Left Sidebar (Hidden < 2xl, visible >= 2xl) */}
           {!isSpecialRoute && (
@@ -95,19 +119,15 @@ export default function AppLayout({
                 {/* Profile Link — on the chat page with the voice flag ON, the mobile
                     header shows the green call pill instead (confirmed design, mobile only) */}
                 {showVoiceCall ? (
-                  <a
-                    // v3: the call opens as a NEW TAB at /voice-call. A plain
-                    // <a target="_blank"> keeps the browser's user-activation —
-                    // never popup-blocked, never downgraded to a same-tab nav.
-                    href="/voice-call"
-                    target="_blank"
-                    rel="noopener"
+                  <button
+                    type="button"
+                    onClick={() => setVoiceCallOpen(true)}
                     aria-label="কল করুন"
-                    className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#25D366] text-white text-sm font-bold shadow-sm hover:bg-[#1FB855] active:scale-95 transition-all shrink-0"
+                    className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#25D366] text-white text-sm font-bold hover:bg-[#1FB855] shrink-0"
                   >
                     <FaPhoneIcon size={14} />
                     কল
-                  </a>
+                  </button>
                 ) : (
                 <Link 
                   href="/settings"
@@ -131,16 +151,15 @@ export default function AppLayout({
             {!isSpecialRoute && (
               <div className="hidden 2xl:flex absolute top-4 right-6 z-[60] items-center gap-3">
                 {showVoiceCall && (
-                  <a
-                    href="/voice-call"
-                    target="_blank"
-                    rel="noopener"
+                  <button
+                    type="button"
+                    onClick={() => setVoiceCallOpen(true)}
                     aria-label="কল করুন"
-                    className="flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#25D366] text-white text-sm font-bold shadow-md hover:bg-[#1FB855] active:scale-95 transition-all shrink-0"
+                    className="flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#25D366] text-white text-sm font-bold hover:bg-[#1FB855] shrink-0"
                   >
                     <FaPhoneIcon size={14} />
                     কল করুন
-                  </a>
+                  </button>
                 )}
                 <Link
                   href="/settings"
@@ -184,6 +203,15 @@ export default function AppLayout({
           
           {/* Mobile Bottom Navigation */}
           {!isSpecialRoute && <MobileBottomNav />}
+
+          {showVoiceCall && voiceCallOpen && (
+            <LazyVoiceCallScreen
+              open
+              variant="page"
+              onClose={() => setVoiceCallOpen(false)}
+              onBookingComplete={(_slip: VoiceSlipData) => undefined}
+            />
+          )}
           
         </div>
       </ChatHistoryProvider>

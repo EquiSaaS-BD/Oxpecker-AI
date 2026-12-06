@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Plus, Mic, Camera, ArrowRight, FileText, Activity, Image as ImageIcon, Pill, Apple, FileOutput, X, Paperclip, Stethoscope, Building2, User, HeartPulse } from "lucide-react";
 import { FaPhoneIcon } from "@/components/icons/FaPhoneIcon";
+import { requestVoiceCallOpen } from "@/lib/voice/call-events";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSpeechToText, VoiceMicButton, VoiceWaveform } from "./VoiceInput";
 
@@ -511,12 +512,7 @@ export function ChatInput({
                 aria-label="কল করুন"
                 onClick={(e) => {
                   e.stopPropagation();
-                  // v3: ONE click opens the voice call in a NEW TAB. The open
-                  // happens synchronously inside the click handler — BEFORE
-                  // any await — so the browser's user-activation is intact
-                  // and the popup blocker can never swallow it. The session
-                  // is created inside the new tab on mount.
-                  window.open("/voice-call", "_blank", "noopener");
+                  requestVoiceCallOpen();
                 }}
                 className="w-[32px] h-[32px] sm:w-[35px] sm:h-[35px] rounded-full flex items-center justify-center bg-[#25D366] text-white shadow-xs hover:bg-[#1FB855] active:scale-95 transition-all duration-200"
               >
