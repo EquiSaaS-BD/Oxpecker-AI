@@ -519,7 +519,7 @@ export function VoiceCallScreen({
       }
       await flow.current.sendTurn(id, text, lang, speechEndAt);
     },
-    [audio, recorder, setP, pushLine]
+    [audio, recorder, setP, pushLine, speakErrorLine]
   );
 
   const sendTurn = useCallback(
