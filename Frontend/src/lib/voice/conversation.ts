@@ -25,7 +25,7 @@ import { searchDoctorsForVoice, type VoiceDoctor } from "./doctor-search";
 import type { VoiceSlip } from "./booking";
 import { elapsedSeconds, endVoiceSession, type VoiceLang, type VoiceSession } from "./session-store";
 import { askBrainJson, type BrainMessage } from "./brain";
-import { detectDialect, dialectPrompt, regionFromPlace, type DialectRegion } from "./dialect";
+import { detectDialect, dialectPrompt } from "./dialect";
 import { VOICE_CLOSING, VOICE_LINES, VOICE_TIME_UP, VOICE_TIME_WARNING, type Line } from "./phrases";
 import type { SessionUser } from "@/lib/server-auth";
 
@@ -301,7 +301,6 @@ interface Discussion {
   location: string | null;
   budget: number | null;
   wantsFemaleDoctor: boolean;
-  dialect: DialectRegion | null;
 }
 
 function brainSystem(session: VoiceSession, note: string): string {
@@ -320,8 +319,10 @@ function brainSystem(session: VoiceSession, note: string): string {
     "HARD RULES: Never state or imply a diagnosis. Never name a disease as the cause of their symptoms. Never name a medicine or a dose, and never suggest changing a medicine. No percentages. If they mention a red-flag symptom (chest pain, trouble breathing, one-sided weakness, fainting, heavy bleeding), tell them to go to a hospital right away.",
     "Conversation rules: Do not repeat an answer you already gave. Do not re-ask something they already answered. If their words are unclear, ask one short clarifying question instead of guessing. If they go off topic, answer kindly in one line and bring it back to their health concern.",
     languageRule,
-    dialectPrompt(session.dialect),
-    'Return ONLY a JSON object: {"ack": string, "question": string|null, "symptomSummary": string (short summary of the problem so far), "speciality": string|null, "location": string|null, "budget": number|null, "wantsFemaleDoctor": boolean, "dialect": "sylhet"|"chattogram"|"noakhali"|"barishal"|"rangpur"|"mymensingh"|"rajshahi"|null (only when their wording clearly shows it)}.',
+    session.dialect
+      ? dialectPrompt(session.dialect)
+      : "No confident regional marker appears in the caller's recent speech. Use warm, conversational standard Bangla without guessing or imitating a region. If they begin using regional words, mirror them gently.",
+    'Return ONLY a JSON object: {"ack": string, "question": string|null, "symptomSummary": string (short summary of the problem so far), "speciality": string|null, "location": string|null, "budget": number|null, "wantsFemaleDoctor": boolean}.',
     `Allowed specialities: ${SPECIALITIES.join(", ")}.`,
     `Known so far — problem: ${session.symptomSummary || "—"}; speciality: ${session.speciality || "—"}; area: ${session.locationText || "—"}. Follow-up questions already asked: ${session.followUpsAsked} (max ${MAX_FOLLOW_UPS}${session.followUpsAsked >= MAX_FOLLOW_UPS ? " — so question must be null" : ""}).`,
     `Questions you already asked (do not repeat them): ${asked.length ? asked.join(" | ") : "—"}.`,
@@ -342,16 +343,6 @@ function brainMessages(session: VoiceSession, note: string): BrainMessage[] {
   return messages;
 }
 
-const DIALECT_IDS: readonly DialectRegion[] = [
-  "sylhet",
-  "chattogram",
-  "noakhali",
-  "barishal",
-  "rangpur",
-  "mymensingh",
-  "rajshahi",
-];
-
 function applyExtraction(session: VoiceSession, d: Discussion): void {
   if (d.symptomSummary.trim()) {
     const next = d.symptomSummary.trim();
@@ -360,15 +351,9 @@ function applyExtraction(session: VoiceSession, d: Discussion): void {
   if (d.speciality && SPECIALITIES.includes(d.speciality)) session.speciality = d.speciality;
   if (d.location && d.location.trim()) {
     session.locationText = d.location.trim().slice(0, 60);
-    // A named area is stronger evidence than vocabulary: use it when nothing
-    // has been detected yet, so the whole call mirrors the right region.
-    if (!session.dialect) session.dialect = regionFromPlace(session.locationText);
   }
   if (typeof d.budget === "number" && Number.isFinite(d.budget) && d.budget > 0) session.budget = Math.round(d.budget);
   if (d.wantsFemaleDoctor === true) session.femaleOnly = true;
-  // The model may name the region from wording; only accept a known id, and
-  // never let it overwrite a region the caller's own area already pinned.
-  if (!session.dialect && d.dialect && DIALECT_IDS.includes(d.dialect)) session.dialect = d.dialect;
 }
 
 /** Run the brain; returns null (and counts the failure) when every provider fails. */
@@ -393,7 +378,6 @@ async function discuss(session: VoiceSession, note: string): Promise<{ d: Discus
       location: typeof j.location === "string" ? j.location : null,
       budget: typeof j.budget === "number" ? j.budget : null,
       wantsFemaleDoctor: j.wantsFemaleDoctor === true,
-      dialect: typeof j.dialect === "string" ? (j.dialect as DialectRegion) : null,
     },
   };
 }
@@ -650,9 +634,26 @@ export async function handleVoiceTurn(
   // Language first so even the emergency line is spoken in the caller's language.
   setLanguage(session, text, opts.lang);
 
-  // Regional dialect, once per call: their words first, then the area they
-  // named. Set before any reply so even the first answer can mirror them.
-  if (!session.dialect) session.dialect = detectDialect(text) ?? regionFromPlace(session.locationText);
+  // Adapt to current speech, not a fixed place label. Keep a short rolling
+  // buffer so several ordinary turns do not erase a clear earlier dialect;
+  // clear the profile after a few turns without matching evidence so a caller
+  // who switches to standard Bangla is followed.
+  const recentUserText = session.transcript
+    .filter((line) => line.role === "user")
+    .slice(-3)
+    .map((line) => line.text)
+    .join(" ");
+  const observedDialect = detectDialect(recentUserText);
+  if (observedDialect) {
+    session.dialect = observedDialect;
+    session.dialectUnconfirmedTurns = 0;
+  } else if (session.dialect) {
+    session.dialectUnconfirmedTurns += 1;
+    if (session.dialectUnconfirmedTurns >= 3) {
+      session.dialect = null;
+      session.dialectUnconfirmedTurns = 0;
+    }
+  }
 
   // 1) RED FLAG FIRST — bypasses every limit, at any stage.
   const emergency = text ? detectEmergency(text) : null;

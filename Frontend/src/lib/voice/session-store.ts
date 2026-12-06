@@ -47,6 +47,7 @@ export interface VoiceSession {
    * vocabulary mirroring in the spoken reply (the voice accent stays standard).
    */
   dialect: DialectRegion | null;
+  dialectUnconfirmedTurns: number;
   turns: number;
   followUpsAsked: number;
   /** How many times extra information was absorbed while re-confirming the summary. */
@@ -218,6 +219,7 @@ export function createVoiceSession(init: {
     stage: "problem",
     lang: "bn",
     dialect: null,
+    dialectUnconfirmedTurns: 0,
     turns: 0,
     followUpsAsked: 0,
     summaryReasks: 0,
