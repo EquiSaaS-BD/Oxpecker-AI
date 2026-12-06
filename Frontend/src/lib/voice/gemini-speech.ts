@@ -48,6 +48,21 @@ const GEMINI_TTS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/mo
 /** The default is the fastest current Flash TTS model on the provisioned key. */
 export const DEFAULT_GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
 
+/**
+ * Free-tier quota is PER MODEL. When the configured model is exhausted (429),
+ * these older Gemini TTS models on the SAME key still serve the SAME pinned
+ * voice — trying them keeps the caller on Gemini/Kore instead of silently
+ * switching engines. Override with GEMINI_TTS_MODEL_FALLBACKS (comma-sep).
+ */
+const DEFAULT_GEMINI_TTS_MODEL_FALLBACKS = ["gemini-2.5-flash-preview-tts"];
+
+function geminiTtsModelFallbacks(): string[] {
+  const raw = (process.env.GEMINI_TTS_MODEL_FALLBACKS || "").trim();
+  if (raw) return raw.split(",").map((m) => m.trim()).filter(Boolean);
+  return DEFAULT_GEMINI_TTS_MODEL_FALLBACKS;
+}
+const GEMINI_TTS_MODEL_FALLBACKS = geminiTtsModelFallbacks();
+
 /** Owner-approved voice: Kore — female, warm and clear in Bengali. */
 export const DEFAULT_GEMINI_TTS_VOICE = "Kore";
 
@@ -297,12 +312,12 @@ export async function synthesizeSpeechGemini(text: string): Promise<GeminiTtsRes
     );
   }
 
-  const model = geminiTtsModel();
+  const primaryModel = geminiTtsModel();
   const voice = geminiTtsVoice();
-  const cacheKey = `${model}|${voice}|${clean}`;
+  const cacheKey = `${primaryModel}|${voice}|${clean}`;
   const cached = ttsCache.get(cacheKey);
   if (cached) {
-    return { audio: cached, contentType: "audio/wav", ms: 0, cached: true, model, voice };
+    return { audio: cached, contentType: "audio/wav", ms: 0, cached: true, model: primaryModel, voice };
   }
 
   const prefix = stylePrefix();
@@ -312,9 +327,9 @@ export async function synthesizeSpeechGemini(text: string): Promise<GeminiTtsRes
   // waits at most VOICE_LIMITS.ttsTimeoutMs, then falls back to Azure.
   const deadline = now() + VOICE_LIMITS.ttsTimeoutMs;
 
-  const request = async (timeoutMs: number) =>
+  const request = (modelName: string, timeoutMs: number) =>
     fetchWithTimeout(
-      `${GEMINI_TTS_ENDPOINT}/${model}:generateContent`,
+      `${GEMINI_TTS_ENDPOINT}/${modelName}:generateContent`,
       {
         method: "POST",
         headers: {
@@ -334,7 +349,15 @@ export async function synthesizeSpeechGemini(text: string): Promise<GeminiTtsRes
       Math.max(1000, timeoutMs)
     );
 
-  let res = await request(VOICE_LIMITS.ttsTimeoutMs);
+  // Model-level fallback: free-tier quota is PER MODEL. When the configured
+  // (newest) model is exhausted (429), the older preview TTS models on the
+  // SAME key still serve the SAME pinned voice ("Kore"). This keeps the call
+  // on Gemini/Kore instead of silently degrading to a different engine —
+  // the exact defect this round proved ("voice does not change").
+  const modelCandidates = [primaryModel, ...GEMINI_TTS_MODEL_FALLBACKS.filter((m) => m && m !== primaryModel)];
+
+  let model = primaryModel;
+  let res = await request(model, VOICE_LIMITS.ttsTimeoutMs);
 
   if (res.status === 429) {
     // The free tier rejects bursts. One short retry usually gets through; it
@@ -343,15 +366,23 @@ export async function synthesizeSpeechGemini(text: string): Promise<GeminiTtsRes
     const retryWait = rateLimitRetryMs();
     if (remaining > retryWait + 1500) {
       await sleep(retryWait);
-      res = await request(remaining);
+      res = await request(model, remaining);
     }
+  }
+
+  // Still rate-limited → try the fallback models while the budget allows.
+  for (let i = 1; res.status === 429 && i < modelCandidates.length; i++) {
+    const remaining = deadline - now();
+    if (remaining < 2000) break;
+    model = modelCandidates[i];
+    res = await request(model, remaining);
   }
 
   if (!res.ok) {
     const status = res.status;
     if (status === 429) {
       cooldownUntil = now() + rateLimitCooldownMs();
-      throw new GeminiTtsError(`Gemini TTS: rate limited (429)`, status, true);
+      throw new GeminiTtsError(`Gemini TTS: rate limited (429) on all models (${modelCandidates.join(", ")})`, status, true);
     }
     // The body can echo the prompt, so it is never logged.
     throw new GeminiTtsError(`Gemini TTS failed: ${status}`, status, false);

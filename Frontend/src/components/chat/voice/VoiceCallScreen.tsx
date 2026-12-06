@@ -32,6 +32,7 @@ import { useVoiceRecorder } from "./useVoiceRecorder";
 import { useVoiceAudio, b64ToBlob, type PlayOutcome } from "./useVoiceAudio";
 import { useSpeechToText } from "../VoiceInput";
 import { VoiceWaveform } from "./VoiceWaveform";
+import { VoicePopup } from "./VoicePopup";
 import {
   playCallJoinSound,
   playCallLeaveSound,
@@ -225,10 +226,15 @@ export function VoiceCallScreen({
   open,
   onClose,
   onBookingComplete,
+  // "modal": the legacy in-page overlay (chat page). "page": the v3 full-page
+  // call experience rendered by /voice-call — header timer + transcript zone
+  // in the page, and the glassy draggable popup holding the live waveform.
+  variant = "modal",
 }: {
   open: boolean;
   onClose: () => void;
   onBookingComplete: (slip: VoiceSlipData) => void;
+  variant?: "modal" | "page";
 }) {
   const { user } = useAuth();
   // Only these two values are ever sent: keeping them as primitives means the
@@ -1171,6 +1177,121 @@ export function VoiceCallScreen({
         )}
         <p className="mt-4 text-[12px] text-slate-400 font-medium border-t border-slate-100 pt-3">{inLang(VOICE_SAFETY_LINE)}</p>
       </>
+    );
+  }
+
+  // ---- v3 page variant (the /voice-call route) --------------------------------
+  //
+  // Full-page call: identity + header timer at the top, transcript zone in the
+  // page, controls at the bottom — and the glassy VoicePopup holding the live
+  // waveform, its own copy of the SAME timer and the call icons. All text
+  // stays in the page; the popup never contains text.
+  if (variant === "page") {
+    return (
+      <div className="relative flex min-h-[100dvh] flex-col bg-gradient-to-b from-sky-50 via-white to-slate-100">
+        <div
+          className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 sm:px-6"
+          style={{ paddingTop: "max(1.25rem, env(safe-area-inset-top))" }}
+        >
+          {/* PAGE HEADER — identity + header timer (one shared clock, shown
+              here and in the popup). */}
+          <div className="flex items-center gap-3 border-b border-slate-200/70 pb-3">
+            <div className="relative w-11 h-11 shrink-0 rounded-full bg-white ring-2 ring-sky-100 overflow-hidden">
+              <Image src="/images/Oxpecker_icon.png" alt="Oxpecker AI" fill sizes="44px" className="object-contain p-1.5" />
+              <span
+                className="absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-white"
+                style={{ backgroundColor: avatarDot }}
+                aria-hidden="true"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[16px] font-black text-slate-800 leading-tight">Oxpecker AI</p>
+              {browserVoice ? (
+                <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-bold leading-tight text-amber-800">
+                  ব্রাউজার ভয়েস
+                </span>
+              ) : (
+                <p className="text-[11.5px] font-semibold leading-tight text-slate-400">
+                  {inCall ? "Azure Neural Voice" : "ভয়েস কল"}
+                </p>
+              )}
+            </div>
+            <div className="text-right">
+              <p className="text-[26px] font-black text-slate-800 tabular-nums leading-none" aria-label="কত সময় ধরে কল চলছে">
+                {mm}:{ss}
+              </p>
+              {nearEnd && <p className="mt-1 text-[11px] font-bold text-red-500">সময় প্রায় শেষ</p>}
+            </div>
+          </div>
+
+          {/* STATUS — listening/speaking indicator for the transcript zone. */}
+          <p className="mt-4 text-center text-[20px] font-black text-slate-800" aria-live="polite">
+            {statusText}
+          </p>
+          {phase === "connecting" && (
+            <p className="mt-1 flex items-center justify-center gap-2 text-[13px] font-semibold text-slate-400">
+              <Loader2 size={15} className="animate-spin" /> মাইক্রোফোন চালু হচ্ছে…
+            </p>
+          )}
+
+          {/* TRANSCRIPT ZONE — all text lives here, never in the popup. */}
+          <div className="mt-3 flex-1 min-h-0 overflow-y-auto px-1 pb-4 flex flex-col">
+            <div className="mt-auto w-full">{body}</div>
+          </div>
+
+          {/* CONTROLS — same three actions as the popup icons. */}
+          {!(ended && !inCall) && (
+            <div
+              className="border-t border-slate-200/70 pt-3"
+              style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
+            >
+              <div className="flex items-start justify-center gap-9">
+                <ControlButton
+                  onClick={toggleMute}
+                  on={muted}
+                  label={muted ? "আনমিউট" : "মিউট"}
+                  icon={muted ? <MicOff size={24} /> : <Mic size={24} />}
+                />
+                <ControlButton
+                  onClick={toggleSpeaker}
+                  on={!loud}
+                  label={loud ? "স্পিকার" : "ইয়ারপিস"}
+                  icon={loud ? <Volume2 size={24} /> : <Volume1 size={24} />}
+                />
+                <ControlButton onClick={() => endCall("user")} danger label="শেষ" icon={<PhoneOff size={26} />} />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* GLASSY POPUP — waveform + popup timer + icons only, draggable and
+            resizable; the call and the shared clock are unaffected by moves. */}
+        <VoicePopup
+          level={waveformLevel}
+          waveActive={waveActive}
+          waveColor={phase === "speaking" ? "bg-sky-500" : "bg-[#25D366]"}
+          mmss={`${mm}:${ss}`}
+          warned={nearEnd}
+          muted={muted}
+          loud={loud}
+          onToggleMute={toggleMute}
+          onToggleSpeaker={toggleSpeaker}
+          onEnd={() => endCall("user")}
+        />
+
+        {needsTap && (
+          <div className="fixed inset-0 z-[130] flex items-center justify-center bg-white/85 backdrop-blur-[2px]">
+            <button
+              type="button"
+              onClick={() => void handleTap()}
+              className="flex flex-col items-center gap-3 px-8 py-6 rounded-3xl bg-sky-600 text-white font-bold text-lg shadow-xl active:scale-95 transition-all"
+            >
+              <VolumeX size={30} />
+              শব্দ শুনতে এখানে একবার ট্যাপ করুন
+            </button>
+          </div>
+        )}
+      </div>
     );
   }
 

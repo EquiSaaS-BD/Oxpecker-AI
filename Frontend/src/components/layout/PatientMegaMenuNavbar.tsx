@@ -223,14 +223,17 @@ export function PatientMegaMenuNavbar() {
       {/* 2. Voice Call pill (flag-gated) + User Profile Link */}
       <div className="flex items-center gap-3 shrink-0">
         {isVoiceAssistantEnabled() && (
-          <Link
-            href="/chat?voice=1"
+          <a
+            // v3: open the voice call page in a NEW TAB (user-activation safe).
+            href="/voice-call"
+            target="_blank"
+            rel="noopener"
             aria-label="Call"
             className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#25D366] text-white text-xs font-extrabold shadow-sm hover:bg-[#1FB855] active:scale-95 transition-all shrink-0"
           >
             <FaPhoneIcon size={13} />
             <span>Call</span>
-          </Link>
+          </a>
         )}
         <Link
           href="/patient/profile"

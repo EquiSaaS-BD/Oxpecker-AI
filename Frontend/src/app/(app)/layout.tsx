@@ -49,12 +49,14 @@ export default function AppLayout({
     );
   }
 
-  const isSpecialRoute = 
-    pathname === "/doctor" || pathname.startsWith("/doctor/") || 
-    pathname === "/hospital" || pathname.startsWith("/hospital/") || 
-    pathname === "/admin" || pathname.startsWith("/admin/") || 
-    pathname === "/assistant" || pathname.startsWith("/assistant/") || 
-    pathname === "/tv-monitor" || pathname.startsWith("/tv-monitor/");
+  const isSpecialRoute =
+    pathname === "/doctor" || pathname.startsWith("/doctor/") ||
+    pathname === "/hospital" || pathname.startsWith("/hospital/") ||
+    pathname === "/admin" || pathname.startsWith("/admin/") ||
+    pathname === "/assistant" || pathname.startsWith("/assistant/") ||
+    pathname === "/tv-monitor" || pathname.startsWith("/tv-monitor/") ||
+    // The v3 voice call page is a full-screen experience — no sidebar/navbar.
+    pathname === "/voice-call";
 
   return (
     <AuthGuard>
@@ -93,14 +95,19 @@ export default function AppLayout({
                 {/* Profile Link — on the chat page with the voice flag ON, the mobile
                     header shows the green call pill instead (confirmed design, mobile only) */}
                 {showVoiceCall ? (
-                  <Link
-                    href="/chat?voice=1"
+                  <a
+                    // v3: the call opens as a NEW TAB at /voice-call. A plain
+                    // <a target="_blank"> keeps the browser's user-activation —
+                    // never popup-blocked, never downgraded to a same-tab nav.
+                    href="/voice-call"
+                    target="_blank"
+                    rel="noopener"
                     aria-label="কল করুন"
                     className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#25D366] text-white text-sm font-bold shadow-sm hover:bg-[#1FB855] active:scale-95 transition-all shrink-0"
                   >
                     <FaPhoneIcon size={14} />
                     কল
-                  </Link>
+                  </a>
                 ) : (
                 <Link 
                   href="/settings"
@@ -124,14 +131,16 @@ export default function AppLayout({
             {!isSpecialRoute && (
               <div className="hidden 2xl:flex absolute top-4 right-6 z-[60] items-center gap-3">
                 {showVoiceCall && (
-                  <Link
-                    href="/chat?voice=1"
+                  <a
+                    href="/voice-call"
+                    target="_blank"
+                    rel="noopener"
                     aria-label="কল করুন"
                     className="flex items-center gap-1.5 h-10 px-5 rounded-full bg-[#25D366] text-white text-sm font-bold shadow-md hover:bg-[#1FB855] active:scale-95 transition-all shrink-0"
                   >
                     <FaPhoneIcon size={14} />
                     কল করুন
-                  </Link>
+                  </a>
                 )}
                 <Link
                   href="/settings"

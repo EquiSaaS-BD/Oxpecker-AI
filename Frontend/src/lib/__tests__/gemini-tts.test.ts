@@ -224,12 +224,15 @@ function run() {
       }) as any;
       const first = await synthesizeWithFallback("হ্যালো");
       assert.equal(first.provider, "azure", "the caller still gets a voice");
-      assert.equal(geminiCalls, 2, "exactly one retry after the 429");
+      // v4 model-fallback chain: the primary model is retried once after the
+      // 429 (call 2), then each fallback model is tried (call 3 with the one
+      // default fallback), and only then the quota cooldown starts.
+      assert.equal(geminiCalls, 3, "one retry + one fallback-model attempt, nothing more");
       assert.equal(geminiTtsInCooldown(), true);
 
       const second = await synthesizeWithFallback("হ্যালো");
       assert.equal(second.provider, "azure");
-      assert.equal(geminiCalls, 2, "the cooldown spares the quota: no further calls");
+      assert.equal(geminiCalls, 3, "the cooldown spares the quota: no further calls");
     });
 
     await test("fallback: the retry after a 429 usually keeps the Gemini voice", async () => {

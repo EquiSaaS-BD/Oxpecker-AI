@@ -15,7 +15,6 @@ import { MedicalLoader } from "@/components/shared/MedicalLoader";
 import { useAuth } from "@/context/AuthContext";
 import { apiGetProfile } from "@/lib/api";
 import { requestMedicalDocumentConsent } from "@/lib/medical-document-client";
-import { VoiceCallScreen, VoiceSlipData } from "@/components/chat/voice/VoiceCallScreen";
 import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
 
 type EmergencyAlert = {
@@ -66,8 +65,6 @@ function ChatContent() {
   const [emergencyAlert, setEmergencyAlert] = useState<EmergencyAlert | null>(null);
   // Voice assistant (feature-flagged; flag OFF = nothing below renders or runs)
   const voiceEnabled = isVoiceAssistantEnabled();
-  const [voiceOpen, setVoiceOpen] = useState(false);
-  const [voiceSlip, setVoiceSlip] = useState<VoiceSlipData | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -259,11 +256,11 @@ function ChatContent() {
     }
   }, [rawCategoryParam, resolveCategoryMode]);
 
-  // Header call buttons link to /chat?voice=1 — open the call screen, then clean the URL
+  // Header call buttons used to link to /chat?voice=1 (v2 modal). From v3 the
+  // call is its own page in a new tab — forward old links there.
   useEffect(() => {
     if (voiceEnabled && searchParams?.get("voice") === "1") {
-      setVoiceOpen(true);
-      window.history.replaceState(null, "", "/chat");
+      window.location.replace("/voice-call");
     }
   }, [searchParams, voiceEnabled]);
 
@@ -563,53 +560,10 @@ function ChatContent() {
         selectedMode={selectedMode} 
         onSelectMode={setSelectedMode}
         voiceCallEnabled={voiceEnabled}
-        onStartVoiceCall={() => setVoiceOpen(true)}
       />
 
-      {/* Voice call screen (flag-gated mount) */}
-      {voiceEnabled && (
-        <VoiceCallScreen
-          open={voiceOpen}
-          onClose={() => setVoiceOpen(false)}
-          onBookingComplete={(slip) => setVoiceSlip(slip)}
-        />
-      )}
-
-      {/* Appointment slip shown on the chat screen after a voice booking */}
-      <AnimatePresence>
-        {voiceSlip && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="absolute bottom-24 left-4 right-4 sm:left-auto sm:right-6 sm:w-[380px] z-50 bg-white border-2 border-green-600 rounded-2xl shadow-2xl p-5"
-          >
-            <p className="text-lg font-black text-green-700">বুকিং হয়ে গেছে ✓</p>
-            <div className="mt-2 space-y-1 text-[16px] font-semibold text-slate-800">
-              <p>ডাক্তার: {voiceSlip.doctorName} ({voiceSlip.speciality})</p>
-              <p>{voiceSlip.hospital}, {voiceSlip.location}</p>
-              <p>সময়: {voiceSlip.slotPublished ? voiceSlip.slotLabel : "ক্লিনিক থেকে ফোনে নিশ্চিত করা হবে"}</p>
-              <p>ফি: {voiceSlip.fee} টাকা · বুকিং নম্বর: {voiceSlip.reference}</p>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <Link
-                href={`/voice-slip/${voiceSlip.appointmentId}`}
-                target="_blank"
-                className="flex-1 text-center bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 rounded-xl transition-colors"
-              >
-                স্লিপ প্রিন্ট করুন
-              </Link>
-              <button
-                type="button"
-                onClick={() => setVoiceSlip(null)}
-                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 transition-colors"
-              >
-                বন্ধ
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* v3: the voice call lives on /voice-call (opened in a new tab by the
+          call buttons) — no in-chat modal any more. */}
     </div>
   );
 }

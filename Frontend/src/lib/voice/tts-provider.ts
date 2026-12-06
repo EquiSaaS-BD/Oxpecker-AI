@@ -60,6 +60,28 @@ export function isAnyTtsConfigured(): boolean {
 }
 
 /**
+ * Last real TTS outcome, surfaced by /api/ai/voice/health so "the voice
+ * changed / didn't change" is diagnosable in seconds: which engine ACTUALLY
+ * spoke on the last call, and whether a fallback had to fire.
+ */
+export interface LastTtsCall {
+  at: number;
+  provider: TtsProvider | null;
+  status: number;
+  fallbackFrom: TtsProvider | null;
+}
+
+const globalForTts = globalThis as unknown as { oxpeckerLastTtsCall?: LastTtsCall };
+
+export function recordTtsCall(call: LastTtsCall): void {
+  globalForTts.oxpeckerLastTtsCall = call;
+}
+
+export function lastTtsCall(): LastTtsCall | null {
+  return globalForTts.oxpeckerLastTtsCall ?? null;
+}
+
+/**
  * Synthesise with the first provider that works.
  *
  * Throws only when EVERY provider failed — the caller then returns the
@@ -70,13 +92,16 @@ export async function synthesizeWithFallback(text: string): Promise<TtsResult> {
   if (order.length === 0) throw new Error("No TTS provider is configured");
 
   let lastError: unknown = null;
+  const preferred = order[0];
   for (const provider of order) {
     try {
       if (provider === "gemini") {
         const r = await synthesizeSpeechGemini(text);
+        recordTtsCall({ at: Date.now(), provider, status: 200, fallbackFrom: provider !== preferred ? preferred : null });
         return { audio: r.audio, contentType: r.contentType, provider, ms: r.ms };
       }
       const audio = await synthesizeSpeech(text);
+      recordTtsCall({ at: Date.now(), provider, status: 200, fallbackFrom: provider !== preferred ? preferred : null });
       return { audio, contentType: "audio/mpeg", provider, ms: 0 };
     } catch (err) {
       lastError = err;
@@ -90,5 +115,6 @@ export async function synthesizeWithFallback(text: string): Promise<TtsResult> {
       console.warn(`[Oxpecker Voice] TTS provider "${provider}" failed, trying the next one: ${reason}`);
     }
   }
+  recordTtsCall({ at: Date.now(), provider: null, status: 502, fallbackFrom: preferred });
   throw lastError instanceof Error ? lastError : new Error("Every TTS provider failed");
 }
