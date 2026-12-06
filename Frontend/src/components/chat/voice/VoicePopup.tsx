@@ -16,8 +16,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, PhoneOff, Volume1, Volume2 } from "lucide-react";
 import { VoiceWaveform } from "./VoiceWaveform";
 
-const MIN_W = 190;
-const MIN_H = 120;
+const MIN_W = 260;
+const MIN_H = 180;
 const MAX_W_RATIO = 0.9;
 const MAX_H_RATIO = 0.8;
 
@@ -156,20 +156,27 @@ export function VoicePopup({
         top: rect.y,
         width: rect.w,
         height: rect.h,
-        background:
-          "linear-gradient(145deg, rgba(255,255,255,0.72), rgba(241,245,249,0.55))",
+        background: "rgba(255,255,255,0.76)",
         WebkitBackdropFilter: "blur(18px)",
         backdropFilter: "blur(18px)",
-        boxShadow: "0 18px 50px -12px rgba(15,23,42,0.35), inset 0 1px 0 rgba(255,255,255,0.65)",
-        touchAction: "none",
+        boxShadow: "0 10px 28px rgba(15,23,42,0.16)",
       }}
-      onPointerDown={onPointerDown("move")}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
+      <div
+        aria-label="Move call window"
+        role="presentation"
+        className="absolute inset-x-0 top-0 z-10 h-6 cursor-grab rounded-t-[25px]"
+        style={{ touchAction: "none" }}
+        onPointerDown={onPointerDown("move")}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
       {/* Popup timer (same shared clock as the page header) — centre top */}
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 px-3">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 px-3 pt-5 max-[768px]:hidden">
         <p
           className={`text-[26px] font-black leading-none tabular-nums ${
             warned ? "text-red-500" : "text-slate-800"
@@ -223,7 +230,7 @@ export function VoicePopup({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="absolute bottom-1.5 right-1.5 h-5 w-5 cursor-nwse-resize rounded opacity-60"
+        className="absolute bottom-1.5 right-1.5 z-20 h-6 w-6 cursor-nwse-resize rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
         style={{ touchAction: "none" }}
       >
         <svg viewBox="0 0 20 20" className="h-full w-full text-slate-500">
