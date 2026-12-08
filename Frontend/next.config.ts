@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // Inlined at build time so /api/ai/voice/health can report which commit is
+  // actually running. Without this the endpoint always answered "unknown",
+  // which made "did the deploy land?" unanswerable.
+  env: {
+    BUILD_COMMIT: process.env.BUILD_COMMIT ?? 'unknown',
+  },
   experimental: {
     // Keep build workers single-process on constrained Windows build hosts.
     cpus: 1,

@@ -89,6 +89,14 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_GOOGLE_CLIENT_ID: '17336209293-o2nb2ujc7m36cu851qraclb3shrt2g1n.apps.googleusercontent.com'
           NODE_ENV: 'production'
+          # Voice assistant. NEXT_PUBLIC_* is inlined into the bundle HERE, at
+          # build time — setting it only as an App Service setting has no effect
+          # on the client bundle. Both flags must be present at build.
+          NEXT_PUBLIC_VOICE_ASSISTANT_ENABLED: 'true'
+          VOICE_ASSISTANT_ENABLED: 'true'
+          # Inlined by next.config.ts so /api/ai/voice/health reports the
+          # commit that is actually live.
+          BUILD_COMMIT: ${{ github.sha }}
         run: npm run build
 
       - name: Prepare Standalone Package
