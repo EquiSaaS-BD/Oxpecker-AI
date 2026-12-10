@@ -116,6 +116,15 @@ jobs:
           if [ -f Frontend/.next/standalone/Frontend/server.js ] && [ ! -f Frontend/.next/standalone/server.js ]; then
             cp Frontend/.next/standalone/Frontend/server.js Frontend/.next/standalone/server.js
           fi
+          # Prisma's query engine is opened with process.dlopen, which Next's file
+          # tracer cannot see, so the generated client is NOT reliably included in
+          # the standalone output. Without it the site serves pages but every
+          # DB-backed route returns 503 ("could not locate the Query Engine").
+          mkdir -p Frontend/.next/standalone/node_modules/.prisma
+          cp -a Frontend/node_modules/.prisma/client Frontend/.next/standalone/node_modules/.prisma/
+          mkdir -p Frontend/.next/standalone/node_modules/@prisma
+          cp -a Frontend/node_modules/@prisma/client Frontend/.next/standalone/node_modules/@prisma/
+          ls Frontend/.next/standalone/node_modules/.prisma/client
           cd Frontend/.next/standalone
           zip -r ../../../frontend-deploy.zip .
 
