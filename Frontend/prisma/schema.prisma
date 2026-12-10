@@ -3,6 +3,11 @@
 
 generator client {
   provider = "prisma-client-js"
+  // The App Service is Linux (NODE|22-lts). A client generated with only
+  // "native" on a Windows dev machine carries query_engine-windows.dll.node,
+  // which deploys fine but cannot reach the database on Linux. Listing the
+  // Debian target keeps Windows builds shippable.
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
