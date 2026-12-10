@@ -17,7 +17,7 @@ export const VOICE_LINES = {
   },
   connectionProblem: {
     bn: "সংযোগে একটু সমস্যা হয়েছে। আবার বলুন, আমি শুনছি।",
-    en: "There was a connection problem. Please say that again — I am listening.",
+    en: "There was a connection problem. Please say that again, I am listening.",
   },
   stillHere: {
     bn: "আমি এখানে আছি। প্রস্তুত হলে বলুন।",
@@ -59,8 +59,8 @@ export const VOICE_TIME_WARNING: Line = {
 };
 
 export const VOICE_SAFETY_LINE: Line = {
-  bn: "এই সহকারী ডাক্তার নয় — জরুরি অবস্থায় সরাসরি হাসপাতালে যান বা ৯৯৯-এ কল করুন।",
-  en: "This assistant is not a doctor — in an emergency go straight to a hospital or call 999.",
+  bn: "এই সহকারী ডাক্তার নয়, জরুরি অবস্থায় সরাসরি হাসপাতালে যান বা ৯৯৯-এ কল করুন।",
+  en: "This assistant is not a doctor, in an emergency go straight to a hospital or call 999.",
 };
 
 /**

@@ -153,7 +153,7 @@ export async function createVoiceBooking(args: {
             notes: [
             "Voice assistant booking (source: voice).",
             args.symptomSummary ? `সমস্যা: ${args.symptomSummary}` : "",
-            slotPublished ? "" : "Slot not published by clinic — clinic to confirm exact time by phone.",
+            slotPublished ? "" : "Slot not published by clinic, clinic to confirm exact time by phone.",
           ]
             .filter(Boolean)
             .join(" "),

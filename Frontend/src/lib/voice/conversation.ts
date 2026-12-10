@@ -114,6 +114,13 @@ export function sanitizeSpokenReply(text: string, opts: { clamp?: boolean } = {}
     t = beforeScriptFilter;
   }
   t = applyDiagnosticClaimRules(t).text;
+  // Em/en dashes are not spoken well by the bn-BD and en-US neural voices: an
+  // em dash turns into a long odd pause and a range like "৫–৬" gets read as
+  // "dash". A dash standing between clauses becomes a comma; anything else
+  // (ranges, stray dashes) becomes a plain space. This runs on every spoken
+  // line, model-written or deterministic, so no dash can ever reach the TTS.
+  t = t.replace(/\s+[—–]\s+/g, ", ");
+  t = t.replace(/[—–]/g, " ");
   t = t.replace(/\s+/g, " ").replace(/\s+([,।?%!;:])/g, "$1").trim();
   // A Bengali sentence with ASCII digits ("ফি 500 টাকা") is read out with the
   // wrong number words. Bengali numerals are what the voice pronounces
@@ -314,8 +321,8 @@ function brainSystem(session: VoiceSession, note: string): string {
     .map((m) => m.text);
   return [
     "You are the voice of Oxpecker, a health assistant on a phone call with a patient in Bangladesh. The caller may speak Bengali in any regional dialect (Sylheti, Chittagonian, Barisal, Rangpur, Noakhali, standard), or Banglish, or English, or a mix. Understand the meaning; never mock or correct the dialect.",
-    "DIALECT: infer regional words, phonetic spellings and local terms for body, pain, illness, time and money from context and map them to the correct medical intent. Never answer \"বুঝতে পারিনি\" to clear dialect speech — infer first. Only if the meaning is genuinely unclear, ask ONE very short question in simple words.",
-    "This turn: (1) understand what they said; (2) write `ack`: ONE short warm spoken line — acknowledge what they said, and optionally add ONE piece of safe general health information (rest, fluids, when to seek care). 1 to 2 sentences, at most 30 words. (3) write `question`: ONE short follow-up question ONLY if something essential is still unknown (since when, how severe, where exactly, fever?); otherwise null.",
+    "DIALECT: infer regional words, phonetic spellings and local terms for body, pain, illness, time and money from context and map them to the correct medical intent. Never answer \"বুঝতে পারিনি\" to clear dialect speech, infer first. Only if the meaning is genuinely unclear, ask ONE very short question in simple words.",
+    "This turn: (1) understand what they said; (2) write `ack`: ONE short warm spoken line, acknowledge what they said, and optionally add ONE piece of safe general health information (rest, fluids, when to seek care). 1 to 2 sentences, at most 30 words. (3) write `question`: ONE short follow-up question ONLY if something essential is still unknown (since when, how severe, where exactly, fever?); otherwise null.",
     "HARD RULES: Never state or imply a diagnosis. Never name a disease as the cause of their symptoms. Never name a medicine or a dose, and never suggest changing a medicine. No percentages. If they mention a red-flag symptom (chest pain, trouble breathing, one-sided weakness, fainting, heavy bleeding), tell them to go to a hospital right away.",
     "Conversation rules: Do not repeat an answer you already gave. Do not re-ask something they already answered. If their words are unclear, ask one short clarifying question instead of guessing. If they go off topic, answer kindly in one line and bring it back to their health concern.",
     languageRule,
@@ -324,8 +331,8 @@ function brainSystem(session: VoiceSession, note: string): string {
       : "No confident regional marker appears in the caller's recent speech. Use warm, conversational standard Bangla without guessing or imitating a region. If they begin using regional words, mirror them gently.",
     'Return ONLY a JSON object: {"ack": string, "question": string|null, "symptomSummary": string (short summary of the problem so far), "speciality": string|null, "location": string|null, "budget": number|null, "wantsFemaleDoctor": boolean}.',
     `Allowed specialities: ${SPECIALITIES.join(", ")}.`,
-    `Known so far — problem: ${session.symptomSummary || "—"}; speciality: ${session.speciality || "—"}; area: ${session.locationText || "—"}. Follow-up questions already asked: ${session.followUpsAsked} (max ${MAX_FOLLOW_UPS}${session.followUpsAsked >= MAX_FOLLOW_UPS ? " — so question must be null" : ""}).`,
-    `Questions you already asked (do not repeat them): ${asked.length ? asked.join(" | ") : "—"}.`,
+    `Known so far, problem: ${session.symptomSummary || "none"}; speciality: ${session.speciality || "none"}; area: ${session.locationText || "none"}. Follow-up questions already asked: ${session.followUpsAsked} (max ${MAX_FOLLOW_UPS}${session.followUpsAsked >= MAX_FOLLOW_UPS ? ", so question must be null" : ""}).`,
+    `Questions you already asked (do not repeat them): ${asked.length ? asked.join(" | ") : "none"}.`,
     note,
   ].join("\n");
 }
@@ -574,7 +581,7 @@ async function presentOptions(session: VoiceSession, note = ""): Promise<VoiceTu
       session,
       {
         bn: "দুঃখিত, আমাদের তালিকায় এখনো কোনো মহিলা ডাক্তার আলাদাভাবে চেনা যায়নি, তাই নিশ্চিত করে বলতে পারছি না। ",
-        en: "I am sorry — our directory does not yet tag any female doctor, so I cannot confirm that honestly. ",
+        en: "I am sorry, our directory does not yet tag any female doctor, so I cannot confirm that honestly. ",
       }
     );
   }
@@ -601,8 +608,8 @@ async function presentOptions(session: VoiceSession, note = ""): Promise<VoiceTu
         L(
           session,
           {
-            bn: "এই মুহূর্তে আপনার বলা এলাকা আর বাজেটে কোনো ডাক্তার পাওয়া যাচ্ছে না। চাইলে বাজেট একটু বাড়িয়ে দেখতে পারি — বাড়াব?",
-            en: "Right now I could not find a doctor within that budget. I can search with a higher budget — shall I?",
+            bn: "এই মুহূর্তে আপনার বলা এলাকা আর বাজেটে কোনো ডাক্তার পাওয়া যাচ্ছে না। চাইলে বাজেট একটু বাড়িয়ে দেখতে পারি, বাড়াব?",
+            en: "Right now I could not find a doctor within that budget. I can search with a higher budget, shall I?",
           }
         )
       ),
@@ -881,7 +888,7 @@ export async function handleVoiceTurn(
           session,
           L(
             session,
-            { bn: "কোনটা পছন্দ হলো বুঝতে পারিনি। প্রথম, দ্বিতীয়, নাকি তৃতীয় — নম্বরটা বলুন।", en: "I could not tell which one you liked. Please say first, second, or third." }
+            { bn: "কোনটা পছন্দ হলো বুঝতে পারিনি। প্রথম, দ্বিতীয়, নাকি তৃতীয়, নম্বরটা বলুন।", en: "I could not tell which one you liked. Please say first, second, or third." }
           ),
           session.options
         );
@@ -937,7 +944,7 @@ export async function handleVoiceTurn(
           session,
           L(
             session,
-            { bn: "নিশ্চিত হতে চাই — বুক করে দেব? স্পষ্ট করে হ্যাঁ বা না বলুন।", en: "I want to be sure — shall I book it? Please say yes or no clearly." }
+            { bn: "নিশ্চিত হতে চাই, বুক করে দেব? স্পষ্ট করে হ্যাঁ বা না বলুন।", en: "I want to be sure, shall I book it? Please say yes or no clearly." }
           )
         );
       }

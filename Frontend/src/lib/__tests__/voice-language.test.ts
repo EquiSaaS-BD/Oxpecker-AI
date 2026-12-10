@@ -404,6 +404,18 @@ function run() {
     assert.equal(dialectPrompt(null), "");
   });
 
+  test("dashes: no em/en dash ever survives into spoken text", () => {
+    const out = sanitizeSpokenReply("ডাক্তার পাওয়া গেছে — ফি ৫০০ টাকা, সময় ৫–৬ টা");
+    assert.ok(!/[—–]/.test(out), `a dash survived: ${out}`);
+    assert.ok(out.includes(","), `a clause dash should become a comma: ${out}`);
+  });
+
+  test("dashes: an English clause dash becomes a comma, not a pause", () => {
+    const out = sanitizeSpokenReply("I found a doctor — the fee is 500 taka");
+    assert.ok(!/[—–]/.test(out), out);
+    assert.ok(out.includes(", the fee"), out);
+  });
+
   console.log(`\nVoice language tests: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }
