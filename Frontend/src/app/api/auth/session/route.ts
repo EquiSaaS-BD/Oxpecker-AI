@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE_NAME,
   attachSessionCookie,
   getSessionUser,
+  resolveSessionSyncIdentity,
   signSessionToken,
   type SessionUser,
 } from "@/lib/server-auth";
@@ -71,41 +72,26 @@ export async function POST(request: NextRequest) {
 
     // Direct session synchronization after verified registration or OAuth
     if (body.sessionSync && body.user && typeof body.user.email === "string") {
-      const existing = await getSessionUser(request);
-      const targetEmail = normalizeEmail(body.user.email);
-      const targetRole: UserRole =
-        existing && existing.email.toLowerCase() === targetEmail
-          ? existing.role
-          : (body.user.role as UserRole) || "patient";
+      const verifiedUser = await getSessionUser(request);
+      if (!verifiedUser) return noStoreJson({ error: "A verified session is required." }, 401);
+      const identity = resolveSessionSyncIdentity(verifiedUser, body.user.email);
+      if (!identity) return noStoreJson({ error: "The requested user does not match the verified identity." }, 403);
 
-      // Prevent unauthenticated privilege escalation to admin via sessionSync
-      if (targetRole === "admin" && existing?.role !== "admin") {
-        return noStoreJson({ error: "Forbidden role assignment." }, 403);
-      }
-
-      const dbUser = await getOrProvisionDbUserByEmail(targetEmail, {
-        id: String(body.user.id || existing?.id || `usr-${Date.now()}`),
-        name: String(body.user.name || existing?.name || "Oxpecker User"),
-        role: targetRole,
-        organizationId: String(body.user.organizationId || existing?.organizationId || "org-default"),
-        doctorId: body.user.doctorId || existing?.doctorId,
-        assistantId: body.user.assistantId || existing?.assistantId,
-      });
-
+      const account = await findAccountByEmail(identity.email);
+      const storedUser = account.source === "prisma" ? account.user : undefined;
       const sessionUser: SessionUser = {
-        id: dbUser?.id || String(body.user.id || existing?.id || `usr-${Date.now()}`),
-        email: targetEmail,
-        name: dbUser?.name || String(body.user.name || existing?.name || "Oxpecker User"),
-        role: dbUser?.role || targetRole,
-        organizationId: dbUser?.organizationId || String(body.user.organizationId || existing?.organizationId || "org-default"),
-        doctorId: dbUser?.doctorId || body.user.doctorId || existing?.doctorId,
-        assistantId: dbUser?.assistantId || body.user.assistantId || existing?.assistantId,
+        id: storedUser?.id || identity.id,
+        email: identity.email,
+        name: storedUser?.name || identity.name,
+        role: storedUser?.role || identity.role,
+        organizationId: storedUser?.organizationId || identity.organizationId || "org-default",
+        doctorId: storedUser?.doctorId,
+        assistantId: storedUser?.assistantId,
       };
       const token = await signSessionToken(sessionUser);
       const res = noStoreJson({
         success: true,
-        user: dbUser ? stripSensitiveUserFields(dbUser) : sessionUser,
-        token,
+        user: storedUser ? stripSensitiveUserFields(storedUser) : sessionUser,
       });
       return attachSessionCookie(res, token);
     }

@@ -42,7 +42,7 @@ Status: Phase 0 completed; fixes not started yet.
 
 **Additional critical findings (confirmed):**
 
-- **Google OAuth check is an unauthenticated account-takeover endpoint.** `Frontend/src/app/api/auth/oauth-check/route.ts:7-42` accepts only an email, looks up the account, and signs/sets a session without receiving or verifying a Google/Supabase token. The caller can request a session for an existing account by knowing its email. **Fix:** verify a provider access/id token on the server and require its verified email to match before looking up/signing a session. Do not return a bearer session token in JSON.
+- **Google OAuth check was an unauthenticated account-takeover endpoint. FIXED in `d95c587`.** The API now verifies the Google bearer token and verified email through Google userinfo before account lookup, rate-limits attempts, removes the JSON bearer token, and does not cache the response. Evidence: `google-oauth.test.ts` 3/3 passed; targeted ESLint passed. Live provider sign-in remains unverified without a test account.
 - **Password login accepts a caller-supplied local profile.** `Frontend/src/app/(auth)/login/page.tsx` sends a profile from browser local storage; `Frontend/src/app/api/auth/session/route.ts` accepts `localProfile`, verifies only the client-provided hash, then signs a server session and trusts the supplied non-admin role when DB provisioning is unavailable. **Impact:** caller-controlled profile data can bypass server-owned password verification and request a clinical role. **Fix:** disable this fallback in production and authenticate only against server-owned credentials/verified identity.
 
 ### Major

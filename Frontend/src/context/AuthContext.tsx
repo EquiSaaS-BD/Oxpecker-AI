@@ -95,7 +95,7 @@ interface AuthContextType {
   user: AppUser | null;
   role: UserRole;
   isAuthenticated: boolean;
-  login: (userData: AppUser, options?: { cookieAlreadySet?: boolean }) => Promise<void>;
+  login: (userData: AppUser, options?: { cookieAlreadySet?: boolean; accessToken?: string }) => Promise<void>;
   logout: () => void;
   clearStaleSession: () => void;
   updateUser: (userData: AppUser) => void;
@@ -230,9 +230,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             return;
           }
 
+          const { data: { session: providerSession } } = await supabase.auth.getSession();
+          if (!providerSession?.access_token) {
+            clearCachedSessionKeys();
+            if (active) setUser(null);
+            return;
+          }
+
           const syncRes = await fetch("/api/auth/session", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${providerSession.access_token}`,
+            },
             credentials: "include",
             cache: "no-store",
             signal: controller.signal,
@@ -323,33 +333,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const router = useRouter();
 
-  const login = async (userData: AppUser, options?: { cookieAlreadySet?: boolean }) => {
+  const login = async (userData: AppUser, options?: { cookieAlreadySet?: boolean; accessToken?: string }) => {
     if (typeof window !== "undefined") {
       (window as any).__OXPECKER_LOGGING_OUT__ = false;
     }
 
     const switchingUser = Boolean(user && !isSameAppUser(userData, user));
-    const normalized = normalizeAppUser(userData);
-    setUser(normalized);
-    writeCachedSession(normalized);
+    let normalized = normalizeAppUser(userData);
 
     if (!options?.cookieAlreadySet) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
+      const timer = setTimeout(() => controller.abort(), 8000);
       try {
-        await fetch("/api/auth/session", {
+        const response = await fetch("/api/auth/session", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(options?.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
+          },
           credentials: "include",
           cache: "no-store",
           signal: controller.signal,
           body: JSON.stringify({ sessionSync: true, user: normalized }),
         });
-      } catch {
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.user || !data?.success) {
+          throw new Error("Verified server session could not be created.");
+        }
+        normalized = normalizeAppUser(data.user);
+      } catch (error) {
+        setUser(null);
+        clearCachedSessionKeys();
+        throw error;
       } finally {
         clearTimeout(timer);
       }
     }
+
+    setUser(normalized);
+    writeCachedSession(normalized);
 
     const storedRedirect =
       typeof window !== "undefined" ? sessionStorage.getItem("redirect_after_login") : null;

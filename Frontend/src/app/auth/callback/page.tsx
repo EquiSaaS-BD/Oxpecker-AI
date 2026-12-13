@@ -32,6 +32,10 @@ function AuthCallbackContent() {
           router.replace("/register");
           return;
         }
+        const { data: { session: verifiedSession } } = await supabase.auth.getSession();
+        if (!verifiedSession?.access_token) {
+          throw new Error("A verified Google access token is required to complete sign-in.");
+        }
 
         // Check if user already exists in profiles
         const { data: profile } = await supabase
@@ -44,7 +48,7 @@ function AuthCallbackContent() {
 
         if (profile && profile.phone) {
           toast.success("Welcome back!");
-          login(profile as any);
+          await login(profile as any, { accessToken: verifiedSession.access_token });
         } else {
           sessionStorage.setItem("oxpecker_google_user", JSON.stringify({
             name: user.user_metadata?.full_name || user.user_metadata?.name || "",
