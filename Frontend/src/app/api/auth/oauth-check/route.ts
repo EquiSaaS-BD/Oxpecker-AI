@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findAccountByEmail, isValidEmailFormat, normalizeEmail } from "@/lib/auth-registry";
 import { attachSessionCookie, signSessionToken } from "@/lib/server-auth";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { verifyGoogleAccessToken } from "@/lib/google-oauth";
 
 export async function POST(request: NextRequest) {
   try {
+    const rateLimited = checkRateLimit(request, "oauth-check", 20, 60_000);
+    if (rateLimited) return rateLimited;
+
     const body = await request.json().catch(() => null);
     const email = normalizeEmail(body?.email || "");
     const mode = String(body?.mode || "login");
@@ -11,6 +16,15 @@ export async function POST(request: NextRequest) {
 
     if (!email || !isValidEmailFormat(email)) {
       return NextResponse.json({ error: "Valid email is required." }, { status: 400 });
+    }
+
+    const accessToken = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+    if (!accessToken) {
+      return NextResponse.json({ error: "Verified Google sign-in is required." }, { status: 401 });
+    }
+    const googleIdentity = await verifyGoogleAccessToken(accessToken, email).catch(() => null);
+    if (!googleIdentity) {
+      return NextResponse.json({ error: "Google sign-in could not be verified." }, { status: 401 });
     }
 
     const found = await findAccountByEmail(email);
@@ -49,8 +63,7 @@ export async function POST(request: NextRequest) {
       exists: true,
       authenticated: true,
       user: safeUser,
-      token,
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
 
     return attachSessionCookie(response, token);
   } catch (error: any) {

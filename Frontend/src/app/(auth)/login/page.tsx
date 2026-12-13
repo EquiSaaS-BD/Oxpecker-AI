@@ -159,7 +159,10 @@ function LoginForm() {
       const timeoutId = setTimeout(() => controller.abort(), 8000);
       const res = await fetch("/api/auth/oauth-check", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${gUser.accessToken}`,
+        },
         credentials: "include",
         signal: controller.signal,
         body: JSON.stringify({ email: lowerEmail, mode: "login" }),
