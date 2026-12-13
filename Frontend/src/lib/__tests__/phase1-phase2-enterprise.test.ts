@@ -291,20 +291,11 @@ async function runPhase1And2Tests() {
     }
   });
 
-  await test("Emergency Patient API: break-glass cardId lookup returns 200 while patient token is blocked (403)", async () => {
-    const breakGlassReq = new NextRequest(
-      "http://localhost:3000/api/emergency/patient?cardId=HP-2026-94821"
+  await test("Emergency Patient API: rejects anonymous and patient-role requests without exposing registry records", async () => {
+    const anonymous = await emergencyPatientGET(
+      new NextRequest("http://localhost:3000/api/emergency/patient?cardId=HP-2026-94821&reason=Emergency%20triage%20access")
     );
-    const res = await emergencyPatientGET(breakGlassReq);
-    assert.equal(res.status, 200);
-    const json = await res.json();
-    assert.equal(json.success, true);
-    assert.equal(json.patient?.uhid, "HP-2026-94821");
-
-    const aliasRes = await emergencyPatientGET(
-      new NextRequest("http://localhost:3000/api/emergency/patient?cardId=HP-2026-8841")
-    );
-    assert.equal(aliasRes.status, 200);
+    assert.equal(anonymous.status, 401);
 
     const patientToken = await signSessionToken({
       id: "usr-pat-01",
@@ -324,6 +315,9 @@ async function runPhase1And2Tests() {
   });
 
   await test("Demo Auth: seeded credentials are available only with the explicit non-production flag", async () => {
+    const mutableEnv = process.env as Record<string, string | undefined>;
+    const oldNodeEnv = process.env.NODE_ENV;
+    const oldFlag = process.env.ENABLE_DEMO_ACCOUNTS;
     const pairs: Array<[string, string]> = [
       ["admin@oxpecker.ai", "admin123"],
       ["hospital@oxpecker.ai", "hospital123"],
@@ -331,28 +325,26 @@ async function runPhase1And2Tests() {
       ["assistant@oxpecker.ai", "assistant123"],
       ["patient@oxpecker.ai", "patient123"],
     ];
-    const oldNodeEnv = process.env.NODE_ENV;
-    const oldFlag = process.env.ENABLE_DEMO_ACCOUNTS;
     try {
-      process.env.NODE_ENV = "test";
-      process.env.ENABLE_DEMO_ACCOUNTS = "false";
+      mutableEnv.NODE_ENV = "test";
+      mutableEnv.ENABLE_DEMO_ACCOUNTS = "false";
       for (const [email] of pairs) {
         const account = SEEDED_DEMO_ACCOUNTS[email];
         assert.ok(account, `Missing seeded account: ${email}`);
         assert.equal((await findAccountByEmail(email)).exists, true);
         assert.equal((await findAccountByEmail(email)).user, undefined);
       }
-      process.env.NODE_ENV = "production";
-      process.env.ENABLE_DEMO_ACCOUNTS = "true";
+      mutableEnv.NODE_ENV = "production";
+      mutableEnv.ENABLE_DEMO_ACCOUNTS = "true";
       assert.equal((await findAccountByEmail("doctor@oxpecker.ai")).exists, true);
       assert.equal((await findAccountByEmail("doctor@oxpecker.ai")).user, undefined);
-      process.env.NODE_ENV = "test";
+      mutableEnv.NODE_ENV = "test";
       assert.equal((await findAccountByEmail("doctor@oxpecker.ai")).source, "seeded");
     } finally {
-      if (oldNodeEnv === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = oldNodeEnv;
-      if (oldFlag === undefined) delete process.env.ENABLE_DEMO_ACCOUNTS;
-      else process.env.ENABLE_DEMO_ACCOUNTS = oldFlag;
+      if (oldNodeEnv === undefined) delete mutableEnv.NODE_ENV;
+      else mutableEnv.NODE_ENV = oldNodeEnv;
+      if (oldFlag === undefined) delete mutableEnv.ENABLE_DEMO_ACCOUNTS;
+      else mutableEnv.ENABLE_DEMO_ACCOUNTS = oldFlag;
     }
   });
 
