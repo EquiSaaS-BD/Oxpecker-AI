@@ -2,7 +2,7 @@
 
 Audit branch: `audit/full-fix` (based on local `main`, commit `a4c0c138`)
 Audit date: 2026-12-14 (Asia/Dhaka)
-Status: Phase 0 completed; fixes not started yet.
+Status: Phase 0 completed; Critical auth fixes are in progress on `audit/full-fix`.
 
 ## System snapshot
 
@@ -30,7 +30,7 @@ Status: Phase 0 completed; fixes not started yet.
 
 1. **Credential committed in reachable history (validity unverified).** Confirmed key-shaped material was found in historical `Backend/Api Key Stacker/Api key.txt:16`, `Backend/app/api/chat.py:10`, and an earlier `Frontend/src/app/api/ai/chat/route.ts:660` (commits `8020750`, `e414746`, `e481cc6`). The key file is absent at current `main` HEAD, but the history remains reachable from `main` and the already-pushed voice branch. Values are deliberately omitted. **Impact:** historical clones/remote refs may retain usable credentials. **Fix:** rotate the affected Google credential; audit provider usage; prevent reintroduction with secret scanning. History cleanup requires an owner-approved coordinated history rewrite; no rewrite has been done.
 
-2. **Unauthenticated role escalation through session sync.** `Frontend/src/app/api/auth/session/route.ts:73-102` accepts a client-provided `sessionSync` user and signs a session with the requested `doctor`, `hospital`, or `assistant` role if DB provisioning returns no user. Only `admin` is blocked. `Frontend/src/context/AuthContext.tsx:233-239,340-346` sends cached client profile data through this path. **Impact:** forged signed sessions can reach role-protected APIs. **Fix:** only issue sessions from server-verified credentials and server-stored roles; reject client-selected roles and local profile authentication in production.
+2. **Unauthenticated role escalation through session sync. FIXED in `7e91486`.** Session sync now requires a signed cookie or verified Supabase bearer identity, checks the requested email against it, and takes clinical roles only from the Prisma user record. Client-provided role/name/IDs are ignored and the sync response no longer exposes the signed bearer token in JSON. Evidence: `Frontend/src/lib/__tests__/server-auth-session-sync.test.ts` 4/4 passed; targeted ESLint passed. `npx tsc --noEmit` still reports the separately audited voice `VoiceUsage` JSON type error.
 
 3. **Known seeded demo credentials are accepted by production login code.** `Frontend/src/app/api/auth/session/route.ts:121-140` checks seeded demo accounts; `Frontend/src/lib/auth-registry.ts:186-192` accepts fixed shared passwords, with no production-only guard. The existing enterprise test explicitly passes these credentials (`Frontend/src/lib/__tests__/phase1-phase2-enterprise.test.ts`, demo-auth test). **Impact:** public/default credentials can authenticate as seeded roles. **Fix:** disable seeded accounts and shared passwords in production; keep only isolated test fixtures.
 
@@ -43,7 +43,7 @@ Status: Phase 0 completed; fixes not started yet.
 **Additional critical findings (confirmed):**
 
 - **Google OAuth check was an unauthenticated account-takeover endpoint. FIXED in `d95c587`.** The API now verifies the Google bearer token and verified email through Google userinfo before account lookup, rate-limits attempts, removes the JSON bearer token, and does not cache the response. Evidence: `google-oauth.test.ts` 3/3 passed; targeted ESLint passed. Live provider sign-in remains unverified without a test account.
-- **Password login accepts a caller-supplied local profile.** `Frontend/src/app/(auth)/login/page.tsx` sends a profile from browser local storage; `Frontend/src/app/api/auth/session/route.ts` accepts `localProfile`, verifies only the client-provided hash, then signs a server session and trusts the supplied non-admin role when DB provisioning is unavailable. **Impact:** caller-controlled profile data can bypass server-owned password verification and request a clinical role. **Fix:** disable this fallback in production and authenticate only against server-owned credentials/verified identity.
+- **Password login accepted a caller-supplied local profile and seeded shared passwords. FIX IN PROGRESS.** See commit after session sync. Login no longer sends browser profile hashes; the API rejects local-profile sign-in. Seeded identities are reserved (not registrable over), but the identity and shared passwords are returned only with explicit local `ENABLE_DEMO_ACCOUNTS=true`; provisioning never auto-creates seeded users unless that non-production flag is set. Evidence: `phase1-phase2-enterprise.test.ts` 11/11 passed; targeted ESLint passed. The test process logs Prisma missing-DATABASE_URL errors in unrelated emergency and document-upload cases; no DB-backed login was run.
 
 ### Major
 

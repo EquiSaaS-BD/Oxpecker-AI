@@ -98,18 +98,6 @@ function LoginForm() {
       if (typeof window !== "undefined" && user && user.email?.toLowerCase() !== lowerEmail) {
         sessionStorage.removeItem("redirect_after_login");
       }
-      let localProfile: any = null;
-
-      if (typeof window !== "undefined") {
-        try {
-          const localProfiles = JSON.parse(localStorage.getItem("oxpecker_registered_profiles") || "[]");
-          localProfile =
-            localProfiles.find(
-              (p: any) => p.email && p.email.toLowerCase().trim() === lowerEmail
-            ) || null;
-        } catch {}
-      }
-
       const res = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -118,7 +106,6 @@ function LoginForm() {
         body: JSON.stringify({
           email: lowerEmail,
           password,
-          localProfile,
         }),
       });
 

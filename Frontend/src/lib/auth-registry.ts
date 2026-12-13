@@ -328,7 +328,7 @@ export async function getOrProvisionDbUserByEmail(
       }
 
       const seeded = SEEDED_DEMO_ACCOUNTS[email];
-      if (seeded) {
+      if (seeded && process.env.NODE_ENV !== "production" && process.env.ENABLE_DEMO_ACCOUNTS === "true") {
         const created = await withDbTimeout(
           prisma.user.upsert({
             where: { email },
@@ -376,7 +376,7 @@ export async function getOrProvisionDbUserByEmail(
   const mem = getRegisteredUserMap().get(email);
   if (mem) return mem;
   const seeded = SEEDED_DEMO_ACCOUNTS[email];
-  if (seeded) {
+  if (seeded && process.env.NODE_ENV !== "production" && process.env.ENABLE_DEMO_ACCOUNTS === "true") {
     return {
       ...getSeedDefaultsForDb(seeded),
       id: seeded.id,
@@ -404,6 +404,13 @@ export async function findAccountByEmail(rawEmail: string): Promise<{
   const email = normalizeEmail(rawEmail);
   if (!email) return { exists: false };
 
+  if (
+    SEEDED_DEMO_ACCOUNTS[email] &&
+    (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_ACCOUNTS !== "true")
+  ) {
+    return { exists: true, source: "seeded" };
+  }
+
   // 1. Authoritative PostgreSQL Prisma User table FIRST (so saved DB edits always win over static defaults)
   if (process.env.DATABASE_URL) {
     try {
@@ -425,7 +432,7 @@ export async function findAccountByEmail(rawEmail: string): Promise<{
 
   // 2. Seeded demo accounts (used to auto-provision DB on first login/lookup)
   const seeded = SEEDED_DEMO_ACCOUNTS[email];
-  if (seeded) {
+  if (seeded && process.env.NODE_ENV !== "production" && process.env.ENABLE_DEMO_ACCOUNTS === "true") {
     return {
       exists: true,
       source: "seeded",

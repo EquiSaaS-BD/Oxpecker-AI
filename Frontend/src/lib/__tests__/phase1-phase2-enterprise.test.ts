@@ -10,7 +10,6 @@ import {
   findAccountByEmail,
   registerNewAccount,
   verifyPasswordHash,
-  verifySeededDemoPassword,
 } from "../auth-registry";
 import {
   createAssistantInvite,
@@ -324,7 +323,7 @@ async function runPhase1And2Tests() {
     assert.equal(blockedRes.status, 403);
   });
 
-  await test("Demo Auth: verifySeededDemoPassword accepts all 5 role passwords & demo123 while rejecting invalid", () => {
+  await test("Demo Auth: seeded credentials are available only with the explicit non-production flag", async () => {
     const pairs: Array<[string, string]> = [
       ["admin@oxpecker.ai", "admin123"],
       ["hospital@oxpecker.ai", "hospital123"],
@@ -332,12 +331,28 @@ async function runPhase1And2Tests() {
       ["assistant@oxpecker.ai", "assistant123"],
       ["patient@oxpecker.ai", "patient123"],
     ];
-    for (const [email, pass] of pairs) {
-      const account = SEEDED_DEMO_ACCOUNTS[email];
-      assert.ok(account, `Missing seeded account: ${email}`);
-      assert.equal(verifySeededDemoPassword(pass, account), true);
-      assert.equal(verifySeededDemoPassword("demo123", account), true);
-      assert.equal(verifySeededDemoPassword("WrongPass", account), false);
+    const oldNodeEnv = process.env.NODE_ENV;
+    const oldFlag = process.env.ENABLE_DEMO_ACCOUNTS;
+    try {
+      process.env.NODE_ENV = "test";
+      process.env.ENABLE_DEMO_ACCOUNTS = "false";
+      for (const [email] of pairs) {
+        const account = SEEDED_DEMO_ACCOUNTS[email];
+        assert.ok(account, `Missing seeded account: ${email}`);
+        assert.equal((await findAccountByEmail(email)).exists, true);
+        assert.equal((await findAccountByEmail(email)).user, undefined);
+      }
+      process.env.NODE_ENV = "production";
+      process.env.ENABLE_DEMO_ACCOUNTS = "true";
+      assert.equal((await findAccountByEmail("doctor@oxpecker.ai")).exists, true);
+      assert.equal((await findAccountByEmail("doctor@oxpecker.ai")).user, undefined);
+      process.env.NODE_ENV = "test";
+      assert.equal((await findAccountByEmail("doctor@oxpecker.ai")).source, "seeded");
+    } finally {
+      if (oldNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = oldNodeEnv;
+      if (oldFlag === undefined) delete process.env.ENABLE_DEMO_ACCOUNTS;
+      else process.env.ENABLE_DEMO_ACCOUNTS = oldFlag;
     }
   });
 

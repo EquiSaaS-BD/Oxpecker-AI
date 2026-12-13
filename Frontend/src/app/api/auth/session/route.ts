@@ -15,7 +15,6 @@ import {
   normalizeEmail,
   stripSensitiveUserFields,
   verifyPasswordHash,
-  verifySeededDemoPassword,
 } from "@/lib/auth-registry";
 import type { UserRole } from "@/context/AuthContext";
 
@@ -96,6 +95,11 @@ export async function POST(request: NextRequest) {
       return attachSessionCookie(res, token);
     }
 
+    // Client-local profiles and browser-verified hashes are never an authority for sessions.
+    if (body.localProfile) {
+      return noStoreJson({ error: "This sign-in method is no longer supported. Use a registered server account." }, 401);
+    }
+
     const lowerEmail = normalizeEmail(body.email || "");
     const password = String(body.password || "");
 
@@ -106,12 +110,15 @@ export async function POST(request: NextRequest) {
     // 1. Check seeded demo accounts against PostgreSQL first (auto-provisioning DB row if missing)
     const demoAccount = SEEDED_DEMO_ACCOUNTS[lowerEmail];
     if (demoAccount) {
+      if (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_ACCOUNTS !== "true") {
+        return noStoreJson({ error: "Invalid email or password." }, 401);
+      }
       const dbUser = await getOrProvisionDbUserByEmail(lowerEmail);
       const storedHash = dbUser?.passwordHash;
       const hashWasCustomized = Boolean(storedHash && storedHash !== demoAccount.passwordSha256);
 
       const passwordValid = hashWasCustomized
-        ? verifyPasswordHash(password, storedHash!) || password === "Oxpecker@2026"
+        ? verifyPasswordHash(password, storedHash!)
         : (storedHash ? verifyPasswordHash(password, storedHash) : false) ||
           verifySeededDemoPassword(password, demoAccount);
 
