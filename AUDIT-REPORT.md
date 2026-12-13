@@ -40,6 +40,11 @@ Status: Phase 0 completed; fixes not started yet.
 
 6. **Azure backend runs with development environment mode.** Azure app-setting names show `ENVIRONMENT` is absent for `oxpecker-api`; `Backend/app/core/config.py:15-18` defaults to `development`, and `Backend/app/api/v1/auth.py` uses that value to decide whether auth cookies get `Secure`. **Impact:** production auth cookies may be emitted without the Secure attribute. **Fix:** set `ENVIRONMENT=production` in Azure and make production defaults fail closed. This Azure setting needs owner/deployment approval; it was not changed.
 
+**Additional critical findings (confirmed):**
+
+- **Google OAuth check is an unauthenticated account-takeover endpoint.** `Frontend/src/app/api/auth/oauth-check/route.ts:7-42` accepts only an email, looks up the account, and signs/sets a session without receiving or verifying a Google/Supabase token. The caller can request a session for an existing account by knowing its email. **Fix:** verify a provider access/id token on the server and require its verified email to match before looking up/signing a session. Do not return a bearer session token in JSON.
+- **Password login accepts a caller-supplied local profile.** `Frontend/src/app/(auth)/login/page.tsx` sends a profile from browser local storage; `Frontend/src/app/api/auth/session/route.ts` accepts `localProfile`, verifies only the client-provided hash, then signs a server session and trusts the supplied non-admin role when DB provisioning is unavailable. **Impact:** caller-controlled profile data can bypass server-owned password verification and request a clinical role. **Fix:** disable this fallback in production and authenticate only against server-owned credentials/verified identity.
+
 ### Major
 
 7. **Appointments return fabricated data and can claim a DB write that did not happen.** `Frontend/src/app/api/appointments/route.ts:24-80` defines a realistic in-memory queue; lines 123-126 return it for token queries; lines 183-277 generate random IDs/default patient/doctor details, swallow DB failures, and unconditionally say it was registered in the database. **Impact:** users may rely on invented appointment or patient details and false booking success. **Fix:** return only DB-backed records; validate required input; report write failure honestly; move demo fixtures behind an explicit non-production test mode.
@@ -70,7 +75,7 @@ Status: Phase 0 completed; fixes not started yet.
 
 ## Phase 1 proposed order
 
-1. Block unauthenticated clinical record access and role escalation (findings 2, 4, 5).
+1. Close account takeover/session role-escalation and unauthenticated clinical record paths (additional findings, 2, 4, 5).
 2. Remove production seeded/shared demo login; fix fake appointment success (3, 7).
 3. Fix the TypeScript build blocker, migration/deploy safety, and dependency vulnerabilities (8-11).
 4. Align environment/cookie security and health/readiness (6, 12-14, 18).
