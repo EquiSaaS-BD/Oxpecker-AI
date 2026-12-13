@@ -17,13 +17,20 @@ const NO_STORE_HEADERS = {
 
 export async function GET(request: NextRequest) {
   const session = await getSessionUser(request);
+  if (!session) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401, headers: NO_STORE_HEADERS });
+  }
   const { searchParams } = new URL(request.url);
 
   const requestedPatientId = searchParams.get("patientId");
   const requestedMrn = searchParams.get("mrn");
   const requestedPhone = searchParams.get("phone");
 
-  const isPrivileged = session && ["doctor", "hospital", "assistant", "admin"].includes(String(session.role));
+  const isPrivileged = ["doctor", "hospital", "assistant", "admin"].includes(String(session.role));
+  const isLookingUpAnotherPatient = Boolean(requestedPatientId || requestedMrn || requestedPhone);
+  if (!isPrivileged && isLookingUpAnotherPatient) {
+    return NextResponse.json({ error: "You may only access your own patient record." }, { status: 403, headers: NO_STORE_HEADERS });
+  }
 
   let resolvedEmail = session?.email || undefined;
   let resolvedName = session?.name || undefined;
@@ -36,13 +43,22 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const timeline = await getPatient360Timeline({
-    patientId: isPrivileged && requestedPatientId ? requestedPatientId : session?.role === "patient" ? session.id : requestedPatientId,
-    mrn: isPrivileged || !session ? requestedMrn : undefined,
-    phone: isPrivileged || !session ? requestedPhone : undefined,
-    email: resolvedEmail,
-    name: resolvedName,
-  });
+  let timeline;
+  try {
+    timeline = await getPatient360Timeline({
+      patientId: isPrivileged ? requestedPatientId : session.role === "patient" ? session.id : undefined,
+      mrn: isPrivileged ? requestedMrn : undefined,
+      phone: isPrivileged ? requestedPhone : undefined,
+      email: resolvedEmail,
+      name: resolvedName,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "PATIENT_360_NOT_FOUND") {
+      return NextResponse.json({ error: "Patient record not found." }, { status: 404, headers: NO_STORE_HEADERS });
+    }
+    console.error("PATIENT_360_READ_FAILED", error);
+    return NextResponse.json({ error: "Patient records are temporarily unavailable." }, { status: 503, headers: NO_STORE_HEADERS });
+  }
 
   if (dbUser && timeline.patient) {
     timeline.patient = {
@@ -60,7 +76,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(
     {
       success: true,
-      authenticated: Boolean(session),
+      authenticated: true,
       ...timeline,
     },
     { headers: NO_STORE_HEADERS }

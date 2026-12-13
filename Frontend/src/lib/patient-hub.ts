@@ -735,34 +735,23 @@ export async function getPatient360Timeline(query: {
   email?: string | null;
   name?: string | null;
 }) {
-  const store = getHubMemoryStore();
   const normPhone = normalizeBdPhone(query.phone);
   const normEmail = (query.email || "").trim().toLowerCase();
-
-  let patient: MemoryPatientRecord | undefined = store.patients.find((p) => {
-    if (query.patientId && p.id === query.patientId) return true;
-    if (query.mrn && p.mrn.toLowerCase() === query.mrn.toLowerCase()) return true;
-    if (normPhone && normalizeBdPhone(p.phone) === normPhone) return true;
-    if (normEmail && (p.email || "").toLowerCase() === normEmail) return true;
-    if (query.name && p.name.toLowerCase() === query.name.trim().toLowerCase()) return true;
-    return false;
-  });
-
-  if (!patient) {
-    patient = store.patients[0];
-  }
-
   let dbAppointments: any[] = [];
   let dbPrescriptions: any[] = [];
   let dbLabReports: any[] = [];
   let dbDocs: any[] = [];
-
+  let patient: MemoryPatientRecord | undefined;
   try {
     const dbData = await withDbTimeout(
       (async () => {
-        const orClauses: any[] = [{ id: patient!.id }, { mrn: patient!.mrn }];
+        const orClauses: any[] = [];
+        if (query.patientId) orClauses.push({ id: query.patientId });
+        if (query.mrn) orClauses.push({ mrn: query.mrn });
         if (normPhone) orClauses.push({ phone: { contains: normPhone.slice(-8) } });
         if (normEmail) orClauses.push({ email: normEmail });
+        if (query.name) orClauses.push({ name: query.name.trim() });
+        if (orClauses.length === 0) return null;
 
         const dbPatient = await prisma.patient.findFirst({
           where: { OR: orClauses },
@@ -782,47 +771,51 @@ export async function getPatient360Timeline(query: {
           : [];
         return { dbPatient, docs };
       })(),
-      1800
+      4500
     );
 
     if (dbData?.dbPatient) {
       const p = dbData.dbPatient;
-      const { bmi } = computeBmiAndCategory(p.heightCm ?? patient.heightCm, p.weightKg ?? patient.weightKg);
+      const { bmi } = computeBmiAndCategory(p.heightCm, p.weightKg);
       patient = {
-        ...patient,
         id: p.id,
         mrn: p.mrn,
+        organizationId: p.organizationId,
         name: p.name,
-        age: p.age ?? patient.age,
-        gender: p.gender ?? patient.gender,
-        phone: p.phone ?? patient.phone,
-        email: p.email ?? patient.email,
-        nidNumber: p.nidNumber ?? patient.nidNumber,
-        bloodGroup: p.bloodGroup ?? patient.bloodGroup,
-        dateOfBirth: p.dateOfBirth ?? patient.dateOfBirth,
-        photoUrl: p.photoUrl ?? patient.photoUrl,
-        heightCm: p.heightCm ?? patient.heightCm,
-        weightKg: p.weightKg ?? patient.weightKg,
+        age: p.age,
+        gender: p.gender,
+        phone: p.phone,
+        email: p.email,
+        nidNumber: p.nidNumber,
+        bloodGroup: p.bloodGroup,
+        dateOfBirth: p.dateOfBirth,
+        photoUrl: p.photoUrl,
+        heightCm: p.heightCm,
+        weightKg: p.weightKg,
         bmi: p.bmi ?? bmi,
-        allergies: Array.isArray(p.allergies) ? (p.allergies as string[]) : patient.allergies,
-        chronicConditions: Array.isArray(p.chronicConditions) ? (p.chronicConditions as string[]) : patient.chronicConditions,
-        vitalsSnapshot: (p.vitalsSnapshot as VitalsSnapshot) || patient.vitalsSnapshot,
+        allergies: Array.isArray(p.allergies) ? (p.allergies as string[]) : [],
+        chronicConditions: Array.isArray(p.chronicConditions) ? (p.chronicConditions as string[]) : [],
+        vitalsSnapshot: (p.vitalsSnapshot as VitalsSnapshot) || {},
+        externalIds: (p.externalIds as Record<string, string>) || {},
+        createdAt: p.createdAt.toISOString(),
+        updatedAt: p.updatedAt.toISOString(),
       };
       dbAppointments = p.appointments || [];
       dbPrescriptions = p.prescriptions || [];
       dbLabReports = p.labReports || [];
       dbDocs = dbData.docs || [];
     }
-  } catch {
-    // Graceful fallback to memory store
+  } catch (error) {
+    console.error("PATIENT_360_DATABASE_READ_FAILED", error);
+    throw new Error("Patient records are temporarily unavailable. Please try again shortly.");
   }
 
-  const memAppointments = store.appointments.filter((a) => a.patientId === patient!.id);
-  const memPrescriptions = store.prescriptions.filter((r) => r.patientId === patient!.id);
-  const memReports = store.labReports.filter((l) => l.patientId === patient!.id);
+  if (!patient) {
+    throw new Error("PATIENT_360_NOT_FOUND");
+  }
 
   const mergedAppointmentsMap = new Map<string, any>();
-  [...dbAppointments, ...memAppointments].forEach((a) => {
+  dbAppointments.forEach((a) => {
     const id = String(a.id);
     if (!mergedAppointmentsMap.has(id)) {
       mergedAppointmentsMap.set(id, {
@@ -843,7 +836,7 @@ export async function getPatient360Timeline(query: {
   });
 
   const mergedRxMap = new Map<string, any>();
-  [...dbPrescriptions, ...memPrescriptions].forEach((rx) => {
+  dbPrescriptions.forEach((rx) => {
     const id = String(rx.id);
     if (!mergedRxMap.has(id)) {
       mergedRxMap.set(id, {
@@ -862,7 +855,7 @@ export async function getPatient360Timeline(query: {
   });
 
   const mergedReportsMap = new Map<string, any>();
-  [...dbLabReports, ...memReports].forEach((rep) => {
+  dbLabReports.forEach((rep) => {
     const id = String(rep.id);
     if (!mergedReportsMap.has(id)) {
       mergedReportsMap.set(id, {

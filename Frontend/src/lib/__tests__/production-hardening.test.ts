@@ -7,6 +7,7 @@ import {
   OfflineEmergencyProfile,
 } from "../healthpass-offline-qr";
 import { generateDGHSFHIRBundle } from "../dghs-fhir";
+import { GET as patient360GET } from "../../app/api/patient/360/route";
 import {
   signSessionToken,
   verifySessionToken,
@@ -180,6 +181,23 @@ async function runHardeningTests() {
     const allowedCheck = await requireSessionUser(forbiddenReq, ["doctor", "admin"]);
     assert.equal(allowedCheck.error, undefined);
     assert.equal(allowedCheck.user?.id, "doc-101");
+  });
+
+  await test("Patient 360: anonymous users are rejected and patients cannot look up another record", async () => {
+    const anonymous = await patient360GET(new NextRequest("http://localhost:3000/api/patient/360?mrn=HP-2026-8841"));
+    assert.equal(anonymous.status, 401);
+
+    const patientToken = await signSessionToken({
+      id: "patient-self",
+      email: "self@example.test",
+      name: "Patient",
+      role: "patient",
+      organizationId: "org-default",
+    });
+    const otherRecord = await patient360GET(new NextRequest("http://localhost:3000/api/patient/360?patientId=someone-else", {
+      headers: { cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(patientToken)}` },
+    }));
+    assert.equal(otherRecord.status, 403);
   });
 
   console.log(`\nProduction Hardening Suite: ${passed} passed, ${failed} failed`);
