@@ -10,7 +10,9 @@ import { toast } from 'sonner';
 import { QRCodeSVG } from 'qrcode.react';
 
 export default function WalkInPage() {
-  const [isLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [doctors, setDoctors] = useState<Array<{ id: string; name: string; speciality: string; consultationFee: number }>>([]);
   
   // Form State
   const [formData, setFormData] = useState({
@@ -26,12 +28,22 @@ export default function WalkInPage() {
   const [isGenerated, setIsGenerated] = useState(false);
   
   // Derived Billing
-  const fee = formData.doctor ? 1000 : 0; // Example dynamic fee
+  const fee = doctors.find((doctor) => doctor.id === formData.doctor)?.consultationFee || 0;
   const discountAmount = formData.discount ? (fee * (Number(formData.discount) / 100)) : 0;
   const total = fee - discountAmount;
 
   useEffect(() => {
     setTokenId('S-' + Math.floor(Math.random() * 900 + 100));
+    const controller = new AbortController();
+    fetch('/api/doctors/search', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Doctor directory unavailable');
+        return response.json();
+      })
+      .then((records) => setDoctors(Array.isArray(records) ? records : []))
+      .catch(() => toast.error('ডাক্তারের তালিকা এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।'))
+      .finally(() => setIsLoading(false));
+    return () => controller.abort();
   }, []);
 
   const handleInputChange = (field: string, value: string) => {
@@ -58,9 +70,11 @@ export default function WalkInPage() {
       return;
     }
 
-    // Persist patient registration and token entry to database API
+    setIsSaving(true);
     try {
-      await fetch('/api/appointments', {
+      const selectedDoctor = doctors.find((doctor) => doctor.id === formData.doctor);
+      if (!selectedDoctor) throw new Error('Selected doctor is no longer available. Refresh the doctor list and retry.');
+      const response = await fetch('/api/appointments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -69,33 +83,23 @@ export default function WalkInPage() {
           age: formData.age,
           gender: formData.gender,
           phone: fullPhone,
-          doctor: formData.doctor,
+          doctorId: selectedDoctor.id,
           symptoms: formData.symptoms,
-          priority: formData.priority,
-          date: 'Today',
+          dateTime: new Date().toISOString(),
         }),
       });
-
-      await fetch('/api/patients', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          token: tokenId,
-          name: formData.name,
-          age: formData.age,
-          gender: formData.gender,
-          phone: fullPhone,
-          doctor: formData.doctor,
-          symptoms: formData.symptoms,
-        }),
-      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success || !result?.appointment?.id) {
+        throw new Error(result?.error || 'Appointment was not saved. Please retry.');
+      }
+      setTokenId(result.appointment.token);
+      setIsGenerated(true);
+      toast.success(`Token ${result.appointment.token} saved.`);
     } catch (saveErr) {
-      console.warn("Async server persistence warning:", saveErr);
+      toast.error(saveErr instanceof Error ? saveErr.message : 'Appointment was not saved. Please retry.');
+    } finally {
+      setIsSaving(false);
     }
-
-    // Success logic
-    setIsGenerated(true);
-    toast.success(`Token ${tokenId} generated and saved to database!`);
   };
 
   const handleReset = () => {
@@ -299,16 +303,13 @@ export default function WalkInPage() {
               <div className="p-6 lg:p-8 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="md:col-span-2">
                   <label className="block text-[13px] font-bold text-slate-700 mb-2">Assign Doctor <span className="text-rose-500">*</span></label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {[
-                      { id: 'Dr. Farzana Alam', name: 'Dr. Farzana Alam', dept: 'Gynecology', color: 'pink' },
-                      { id: 'Dr. Hasan', name: 'Dr. Hasan', dept: 'Cardiology', color: 'blue' }
-                    ].map(doc => {
+                  {isLoading ? <p className="text-sm text-slate-500">ডাক্তারের তালিকা লোড হচ্ছে…</p> : doctors.length === 0 ? <p className="text-sm text-slate-500">কোনো বাস্তব ডাক্তার পাওয়া যায়নি।</p> : <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {doctors.map((doc, index) => {
                       const isSelected = formData.doctor === doc.id;
                       const colors = {
                         pink: isSelected ? 'bg-pink-50 border-pink-400 ring-4 ring-pink-50' : 'bg-white border-slate-200 hover:border-pink-200',
                         blue: isSelected ? 'bg-blue-50 border-blue-400 ring-4 ring-blue-50' : 'bg-white border-slate-200 hover:border-blue-200'
-                      }[doc.color];
+                      }[index % 2 === 0 ? 'pink' : 'blue'];
                       
                       return (
                         <button 
@@ -317,11 +318,11 @@ export default function WalkInPage() {
                           className={`p-4 rounded-xl border-2 text-left transition-all ${colors} ${errors.includes('doctor') && !formData.doctor ? 'border-rose-300 ring-4 ring-rose-50' : ''}`}
                         >
                           <h3 className="font-bold text-slate-800 text-[15px]">{doc.name}</h3>
-                          <p className="text-[13px] font-medium text-slate-500">{doc.dept}</p>
+                          <p className="text-[13px] font-medium text-slate-500">{doc.speciality}</p>
                         </button>
                       );
                     })}
-                  </div>
+                  </div>}
                 </div>
                 <div>
                   <label className="block text-[13px] font-bold text-slate-700 mb-2">Priority Level</label>
@@ -413,10 +414,10 @@ export default function WalkInPage() {
               </button>
               <button 
                 onClick={handleGenerate}
-                disabled={isGenerated}
+                disabled={isGenerated || isSaving || isLoading}
                 className={`h-[56px] px-10 text-white font-bold text-[16px] rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 w-full sm:w-auto ${isGenerated ? 'bg-emerald-500 shadow-emerald-500/25' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/25 active:scale-95'}`}
               >
-                {isGenerated ? <><CheckCircle2 size={20} /> Token Generated</> : 'Generate Token & Bill'}
+                {isGenerated ? <><CheckCircle2 size={20} /> Token Generated</> : isSaving ? 'Saving…' : 'Generate Token & Bill'}
               </button>
             </div>
           </motion.div>
@@ -476,7 +477,7 @@ export default function WalkInPage() {
                     </div>
                     <div>
                       <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Assigned Doctor</p>
-                      <p className="font-bold text-slate-800 text-[15px]">{formData.doctor || 'Not assigned'}</p>
+                      <p className="font-bold text-slate-800 text-[15px]">{doctors.find((doctor) => doctor.id === formData.doctor)?.name || 'Not assigned'}</p>
                     </div>
                     <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100 mt-2">
                       <div>

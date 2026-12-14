@@ -8,6 +8,8 @@ import {
 } from "../healthpass-offline-qr";
 import { generateDGHSFHIRBundle } from "../dghs-fhir";
 import { GET as patient360GET } from "../../app/api/patient/360/route";
+import { GET as appointmentsGET, POST as appointmentsPOST } from "../../app/api/appointments/route";
+import { GET as doctorSearchGET } from "../../app/api/doctors/search/route";
 import {
   signSessionToken,
   verifySessionToken,
@@ -198,6 +200,27 @@ async function runHardeningTests() {
       headers: { cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(patientToken)}` },
     }));
     assert.equal(otherRecord.status, 403);
+  });
+
+  await test("Appointment and doctor APIs reject anonymous writes and expose no fake fallback on DB failure", async () => {
+    const appointments = await appointmentsGET(new Request("http://localhost:3000/api/appointments"));
+    assert.equal(appointments.status, 401);
+    const created = await appointmentsPOST(new Request("http://localhost:3000/api/appointments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }));
+    assert.equal(created.status, 401);
+
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    delete (process.env as Record<string, string | undefined>).DATABASE_URL;
+    try {
+      const doctors = await doctorSearchGET(new NextRequest("http://localhost:3000/api/doctors/search"));
+      assert.equal(doctors.status, 503);
+      assert.match(doctors.headers.get("cache-control") || "", /no-store/i);
+    } finally {
+      if (previousDatabaseUrl !== undefined) process.env.DATABASE_URL = previousDatabaseUrl;
+    }
   });
 
   console.log(`\nProduction Hardening Suite: ${passed} passed, ${failed} failed`);
