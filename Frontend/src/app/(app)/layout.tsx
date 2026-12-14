@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Sidebar } from "@/components/chat/Sidebar";
 import { ContextPanel } from "@/components/chat/ContextPanel";
-import { Menu } from "lucide-react";
+import { Menu, Phone } from "lucide-react";
+import { isVoiceAssistantEnabled } from "@/lib/voice/flags";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import Image from "next/image";
@@ -26,6 +27,8 @@ export default function AppLayout({
   const [contextPanelOpen, setContextPanelOpen] = useState(false);
   const pathname = usePathname();
   const { user } = useAuth();
+  // Voice call entry point: chat page only, behind the feature flag (flag OFF = header unchanged).
+  const showVoiceCall = pathname === "/chat" && isVoiceAssistantEnabled();
 
   const isPublicDiscoveryRoute = 
     pathname === "/doctors" || pathname.startsWith("/doctors/") || 
@@ -79,14 +82,25 @@ export default function AppLayout({
                 </button>
                 
                 {/* Clickable Logo */}
-                <Link href="/?view=home" className="flex items-center gap-2 font-[900] text-slate-800 text-lg tracking-tight hover:opacity-90 transition-opacity">
+                <Link href="/?view=home" className={`flex items-center gap-2 font-[900] text-slate-800 text-lg tracking-tight hover:opacity-90 transition-opacity${showVoiceCall ? " mr-auto ml-1" : ""}`}>
                   <div className="w-8 h-8 relative drop-shadow-sm">
                     <Image src="/images/Oxpecker_icon.png" alt="Oxpecker AI" fill sizes="32px" className="object-contain" />
                   </div>
                   Oxpecker AI
                 </Link>
                 
-                {/* Profile Link */}
+                {/* Profile Link — on the chat page with the voice flag ON, the mobile
+                    header shows the green call pill instead (confirmed design, mobile only) */}
+                {showVoiceCall ? (
+                  <Link
+                    href="/chat?voice=1"
+                    aria-label="কল করুন"
+                    className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-green-500 text-white text-sm font-bold shadow-sm hover:bg-green-600 active:scale-95 transition-all shrink-0"
+                  >
+                    <Phone size={16} strokeWidth={2.5} />
+                    কল
+                  </Link>
+                ) : (
                 <Link 
                   href="/settings"
                   className="w-8 h-8 rounded-full bg-sky-600 text-white flex items-center justify-center text-xs font-black overflow-hidden border border-slate-200 shadow-xs hover:scale-105 transition-transform relative shrink-0"
@@ -98,6 +112,7 @@ export default function AppLayout({
                     user?.name ? user.name.charAt(0).toUpperCase() : 'U'
                   )}
                 </Link>
+                )}
               </header>
             )}
 

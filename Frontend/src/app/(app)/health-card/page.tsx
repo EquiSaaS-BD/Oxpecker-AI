@@ -18,12 +18,8 @@ import VerificationFlow from "@/components/health-card/VerificationFlow";
 import { MedicalLoader } from "@/components/shared/MedicalLoader";
 import type { HealthPassCard as HealthPassCardType, MedicalVisit } from "@/types/healthpass";
 import {
-  getHealthCard,
-  createHealthCard,
   formatDate,
   BANGLADESH_ZILAS,
-  INITIAL_HEALTH_CARDS,
-  MOCK_MEDICAL_VISITS,
 } from "@/lib/healthpass";
 import { LocationAutocompleteInput } from "@/components/shared/LocationAutocompleteInput";
 import { WhatsAppIcon } from "@/components/shared/WhatsAppIcon";
@@ -44,78 +40,44 @@ export default function HealthCardPage() {
   const [isLocating, setIsLocating] = useState(false);
   const [showDistrictPicker, setShowDistrictPicker] = useState(false);
 
-  // Load existing card
+  // Load authoritative card from PostgreSQL API
   useEffect(() => {
     async function load() {
       if (!user) {
-        setCard(INITIAL_HEALTH_CARDS[0] || null);
-        setVisits(MOCK_MEDICAL_VISITS || []);
+        setCard(null);
+        setVisits([]);
         setIsLoading(false);
         return;
       }
       setIsLoading(true);
       try {
-        const result = await getHealthCard(user.id);
-        if (result?.card) {
-          // Check if local location or custom card overrides exist
-          const savedLoc = localStorage.getItem(`hp_location_${user.id}`);
-          let locData: any = {};
-          if (savedLoc) {
-            try {
-              locData = JSON.parse(savedLoc);
-            } catch {}
+        const res = await fetch("/api/healthpass/card", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok) {
+          if (json?.card) {
+            setCard({
+              ...json.card,
+              patient_name: user.name || json.card.patient_name,
+              english_name: (user.name || json.card.patient_name || "").toUpperCase(),
+              patient_image: user.image ?? json.card.patient_image ?? null,
+            });
+            setVisits(Array.isArray(json.visits) ? json.visits : []);
+          } else {
+            setCard(null);
+            setVisits([]);
           }
-
-          const savedCustom = localStorage.getItem(`hp_card_${user.id}`);
-          let customCardData: any = {};
-          if (savedCustom) {
-            try {
-              customCardData = JSON.parse(savedCustom);
-            } catch {}
-          }
-
-          const storedUser = typeof window !== "undefined" ? (() => {
-            try {
-              return JSON.parse(localStorage.getItem("oxpecker_mock_user") || localStorage.getItem("oxpecker_user") || "{}");
-            } catch { return {}; }
-          })() : {};
-
-          const effectivePhoto =
-            user.image ||
-            getPersistedUserAvatar(user.id, user.email) ||
-            customCardData.patient_image ||
-            storedUser.image ||
-            result.card.patient_image ||
-            null;
-
-          const mergedCard = {
-            ...result.card,
-            ...locData,
-            ...customCardData,
-            patient_name: customCardData.patient_name || user.name || result.card.patient_name,
-            english_name: customCardData.english_name || (user.name ? user.name.toUpperCase() : result.card.english_name),
-            blood_group: customCardData.blood_group || user.blood_group || result.card.blood_group,
-            gender: customCardData.gender || user.gender || result.card.gender,
-            date_of_birth: customCardData.date_of_birth || user.date_of_birth || result.card.date_of_birth,
-            patient_image: effectivePhoto,
-            personal_phone: customCardData.personal_phone || result.card.personal_phone || user.phone || "+880 1712-345678",
-            personal_has_whatsapp: customCardData.personal_has_whatsapp !== undefined
-              ? customCardData.personal_has_whatsapp
-              : (result.card.personal_has_whatsapp !== undefined ? result.card.personal_has_whatsapp : true),
-            emergency_contact_name: customCardData.emergency_contact_name || result.card.emergency_contact_name || "Fatema Begum",
-            emergency_contact_phone: customCardData.emergency_contact_phone || result.card.emergency_contact_phone || "+880 1819-876543",
-            emergency_contact_relation: customCardData.emergency_contact_relation || result.card.emergency_contact_relation || "Mother",
-            emergency_has_whatsapp: customCardData.emergency_has_whatsapp !== undefined
-              ? customCardData.emergency_has_whatsapp
-              : (result.card.emergency_has_whatsapp !== undefined ? result.card.emergency_has_whatsapp : true),
-            marital_status: customCardData.marital_status || result.card.marital_status || "Married",
-            last_doctor_visit: result.card.last_doctor_visit || (result.visits[0] ? formatDate(result.visits[0].visit_date) : "14 Oct 2026"),
-          };
-          setCard(mergedCard);
-          setVisits(result.visits);
+        } else {
+          setCard(null);
+          setVisits([]);
+          toast.error(json?.error || "HealthPass তথ্য লোড করা যায়নি");
         }
       } catch {
-        toast.error("Failed to load HealthPass");
+        setCard(null);
+        setVisits([]);
+        toast.error("HealthPass তথ্য লোড করা যায়নি");
       } finally {
         setIsLoading(false);
       }
@@ -200,56 +162,32 @@ export default function HealthCardPage() {
         async (position) => {
           const { latitude, longitude } = position.coords;
           try {
-            const res = await fetch(`/api/location/reverse?lat=${latitude}&lon=${longitude}`);
-            if (res.ok) {
-              const data = await res.json();
-              if (data.success) {
-                const nowStr = new Date().toLocaleDateString("en-GB", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                });
-                const updatedLoc = {
-                  division: data.division || "Dhaka",
-                  zila: data.zila || "Dhaka",
-                  upazila: data.upazila || "Dhanmondi",
-                  post_code: data.postcode || "1205",
-                  address: data.display_name || `${data.upazila || "Dhanmondi"}, ${data.zila || "Dhaka"}`,
-                  last_location_sync: nowStr,
-                };
-                const newCard = { ...card, ...updatedLoc };
-                setCard(newCard);
-                localStorage.setItem(`hp_location_${user.id}`, JSON.stringify(updatedLoc));
-                setIsLocating(false);
-                toast.success(`GPS location synced successfully: ${data.zila || "Dhaka"} (${data.postcode || "1205"})`, { icon: "📍" });
-                return;
-              }
-            }
-          } catch (e) {
-            console.warn("Reverse geocode failed:", e);
+            const res = await fetch(`/api/location/reverse?lat=${latitude}&lon=${longitude}`, { cache: "no-store" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success || !data.display_name) throw new Error(data.error || "Location lookup failed");
+            const updatedLoc = {
+              division: data.division || "",
+              zila: data.zila || "",
+              upazila: data.upazila || "",
+              post_code: data.postcode || "",
+              address: data.display_name,
+              last_location_sync: new Date().toISOString(),
+            };
+            const save = await fetch("/api/healthpass/card", {
+              method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(updatedLoc),
+            });
+            const saved = await save.json().catch(() => ({}));
+            if (!save.ok || !saved.card) throw new Error(saved.error || "Location could not be saved");
+            setCard(saved.card);
+            toast.success(`অবস্থান সংরক্ষিত হয়েছে: ${data.display_name}`);
+          } catch (error) {
+            console.error("HEALTHPASS_GPS_LOOKUP_FAILED", error);
+            setShowDistrictPicker(true);
+            toast.error("GPS থেকে অবস্থান শনাক্ত বা সংরক্ষণ করা যায়নি; জেলা নিজে নির্বাচন করুন।");
+          } finally {
+            setIsLocating(false);
           }
-
-          // Fallback if reverse geocode server is unreachable
-          const nowStr = new Date().toLocaleDateString("en-GB", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          });
-          const updatedLoc = {
-            division: "Dhaka",
-            zila: "Dhaka",
-            upazila: "Dhanmondi",
-            post_code: "1205",
-            address: "House 42, Road 9/A, Dhanmondi, Dhaka",
-            last_location_sync: nowStr,
-          };
-          if (card && user) {
-            const newCard = { ...card, ...updatedLoc };
-            setCard(newCard);
-            localStorage.setItem(`hp_location_${user.id}`, JSON.stringify(updatedLoc));
-          }
-          setIsLocating(false);
-          toast.success("GPS location synced successfully: Dhaka (1205)");
         },
         (error) => {
           console.warn("GPS Permission or lookup error:", error);
@@ -266,66 +204,53 @@ export default function HealthCardPage() {
     }
   };
 
-  const handleSelectDistrict = (item: (typeof BANGLADESH_ZILAS)[0]) => {
+  const handleSelectDistrict = async (item: (typeof BANGLADESH_ZILAS)[0]) => {
     if (!card || !user) return;
-    const nowStr = new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }) + ", " + new Date().toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
     const updatedLoc = {
       division: item.division,
       zila: item.name,
       upazila: item.defaultUpazila,
       post_code: item.postCode,
       address: `${item.defaultUpazila}, ${item.name}`,
-      last_location_sync: nowStr,
+      last_location_sync: new Date().toISOString(),
     };
-
-    const newCard = { ...card, ...updatedLoc };
-    setCard(newCard);
-    localStorage.setItem(`hp_location_${user.id}`, JSON.stringify(updatedLoc));
-    setShowDistrictPicker(false);
-    toast.success(`Location updated: ${item.name} (${item.postCode})`);
+    try {
+      const response = await fetch("/api/healthpass/card", {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updatedLoc),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.card) throw new Error(result.error || "Location could not be saved");
+      setCard(result.card);
+      setShowDistrictPicker(false);
+      toast.success(`অবস্থান সংরক্ষিত হয়েছে: ${item.name}`);
+    } catch (error) {
+      console.error("HEALTHPASS_DISTRICT_SAVE_FAILED", error);
+      toast.error("নির্বাচিত জেলা সংরক্ষণ করা যায়নি");
+    }
   };
 
   const handleVerificationComplete = async (data: any) => {
     if (!user) return;
     try {
-      const newCard = await createHealthCard({
-        patientId: user.id,
-        patientName: user.name || "Unknown",
-        bloodGroup: user.blood_group || "Not provided",
-        dob: user.date_of_birth || "Not provided",
-        gender: user.gender || "Not provided",
-        nidNumber: data.idType === "nid" ? data.idNumber : undefined,
-        birthCertNumber: data.idType === "birth_cert" ? data.idNumber : undefined,
-        emergencyContactName: data.emergencyName,
-        emergencyContactPhone: data.emergencyPhone,
-        emergencyContactRelation: data.emergencyRelation,
-        allergies: data.allergies,
-        chronicConditions: data.conditions,
+      const response = await fetch("/api/healthpass/card", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
       });
-
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.card) throw new Error(result.error || "HealthPass সংরক্ষণ করা যায়নি");
+      const newCard = result.card as HealthPassCardType;
       setCard({
         ...newCard,
-        patient_name: user.name || newCard.patient_name,
-        english_name: user.name ? user.name.toUpperCase() : newCard.english_name,
-        blood_group: user.blood_group || newCard.blood_group,
-        gender: user.gender || newCard.gender,
-        date_of_birth: user.date_of_birth || newCard.date_of_birth,
-        patient_image: data.photo || user.image || null,
-        is_activated: true,
+        patient_image: user.image ?? newCard.patient_image ?? null,
       });
-      setVisits(MOCK_MEDICAL_VISITS);
+      setVisits(Array.isArray(result.visits) ? result.visits : []);
       setShowVerification(false);
-      toast.success("🎉 Your Oxpecker HealthPass has been created & activated!");
-    } catch {
-      toast.error("Failed to create HealthPass");
+      toast.success("তথ্য সংরক্ষিত হয়েছে। পরিচয় যাচাই না হওয়া পর্যন্ত কার্ডটি সক্রিয় হবে না।");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "HealthPass তৈরি করা যায়নি");
     }
   };
 
@@ -422,18 +347,18 @@ export default function HealthCardPage() {
                     year: "numeric",
                   });
                   const updatedLoc = {
-                    division: loc.division || "Dhaka",
-                    zila: loc.zila || "Dhaka",
+                  division: loc.division || "",
+                  zila: loc.zila || "",
                     upazila: loc.upazila || "",
-                    post_code: loc.postcode || "1205",
-                    address: loc.address || `${loc.upazila ? loc.upazila + ", " : ""}${loc.zila || "Dhaka"}`,
+                  post_code: loc.postcode || "",
+                  address: loc.address || [loc.upazila, loc.zila].filter(Boolean).join(", "),
                     last_location_sync: nowStr,
                   };
                   const newCard = { ...card, ...updatedLoc };
                   setCard(newCard);
                   localStorage.setItem(`hp_location_${user.id}`, JSON.stringify(updatedLoc));
                   setShowDistrictPicker(false);
-                  toast.success(`Location set: ${loc.zila || "Dhaka"} (${loc.postcode || "1205"})`, { icon: "📍" });
+                  toast.success(`Location set: ${loc.zila || loc.address}`);
                 }}
                 placeholder="Search area, road, upazila, or district (e.g. Mirpur-10, Dhanmondi 32)..."
               />
@@ -645,7 +570,7 @@ export default function HealthCardPage() {
                         <h3 className="font-extrabold text-sky-950 text-sm">Emergency & Contact Numbers</h3>
                       </div>
                       <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                        24/7 Verified
+                        Contact details
                       </span>
                     </div>
 
@@ -655,7 +580,7 @@ export default function HealthCardPage() {
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                           Cardholder Personal Phone
                         </span>
-                        {(card.personal_has_whatsapp ?? true) && (
+                        {card.personal_has_whatsapp && card.personal_phone && (
                           <span className="flex items-center gap-1 px-1.5 py-0.5 bg-emerald-50 rounded text-[9px] font-bold text-emerald-700 border border-emerald-200">
                             <WhatsAppIcon className="w-2.5 h-2.5 shrink-0" />
                             <span>WhatsApp Active</span>
@@ -664,15 +589,15 @@ export default function HealthCardPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <a
-                          href={`tel:${card.personal_phone || "+8801712345678"}`}
+                          href={`tel:${card.personal_phone}`}
                           className="inline-flex items-center gap-1.5 text-xs text-sky-700 font-mono font-bold bg-sky-50 hover:bg-sky-100 px-3 py-1 rounded-lg border border-sky-200 transition-colors"
                         >
                           <Phone size={11} />
-                          <span>{card.personal_phone || "+880 1712-345678"}</span>
+                          <span>{card.personal_phone}</span>
                         </a>
-                        {(card.personal_has_whatsapp ?? true) && (
+                        {card.personal_has_whatsapp && card.personal_phone && (
                           <a
-                            href={`https://wa.me/${(card.personal_phone || "8801712345678").replace(/[^0-9]/g, "")}`}
+                            href={`https://wa.me/${card.personal_phone.replace(/[^0-9]/g, "")}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-bold bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 transition-colors"
@@ -689,13 +614,13 @@ export default function HealthCardPage() {
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="text-xs font-bold text-slate-800">
-                            {card.emergency_contact_name || "Fatema Begum"}
+                            {card.emergency_contact_name || "Emergency contact"}
                           </p>
                           <p className="text-[10px] text-slate-500 font-medium">
-                            {card.emergency_contact_relation || "Mother"} • Emergency Guardian (ICE)
+                            {card.emergency_contact_relation || "Relationship not recorded"} • Emergency contact
                           </p>
                         </div>
-                        {(card.emergency_has_whatsapp ?? true) && (
+                        {card.emergency_has_whatsapp && card.emergency_contact_phone && (
                           <span className="flex items-center gap-1 px-1.5 py-0.5 bg-emerald-50 rounded text-[9px] font-bold text-emerald-700 border border-emerald-200">
                             <WhatsAppIcon className="w-2.5 h-2.5 shrink-0" />
                             <span>WhatsApp Active</span>
@@ -704,15 +629,15 @@ export default function HealthCardPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <a
-                          href={`tel:${card.emergency_contact_phone || "+8801819876543"}`}
+                          href={`tel:${card.emergency_contact_phone}`}
                           className="inline-flex items-center gap-1.5 text-xs text-emerald-700 font-mono font-bold bg-emerald-50 hover:bg-emerald-100 px-3 py-1 rounded-lg border border-emerald-200 transition-colors"
                         >
                           <Phone size={11} />
-                          <span>{card.emergency_contact_phone || "+880 1819-876543"}</span>
+                          <span>{card.emergency_contact_phone}</span>
                         </a>
-                        {(card.emergency_has_whatsapp ?? true) && (
+                        {card.emergency_has_whatsapp && card.emergency_contact_phone && (
                           <a
-                            href={`https://wa.me/${(card.emergency_contact_phone || "8801819876543").replace(/[^0-9]/g, "")}`}
+                            href={`https://wa.me/${card.emergency_contact_phone.replace(/[^0-9]/g, "")}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-bold bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 transition-colors"

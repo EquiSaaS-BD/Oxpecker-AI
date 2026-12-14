@@ -15,10 +15,23 @@ export interface ProfileUpdateInput {
   blood_group?: string;
   bloodGroup?: string;
   address?: string | null;
-  image?: string;
-  avatar_url?: string;
+  nid?: string | null;
+  emergency_contact?: string | null;
+  emergencyContact?: string | null;
+  image?: string | null;
+  avatar_url?: string | null;
+  removeAvatar?: boolean;
   specialty?: string;
   hospital_name?: string;
+  bio?: string;
+  qualification?: string;
+  experience_years?: number | string;
+  consultation_fee?: number | string;
+  city?: string;
+  bed_count?: number | string;
+  currentPassword?: string;
+  newPassword?: string;
+  profileMeta?: Record<string, any>;
 }
 
 type ProfileUpdatePayload = Partial<{
@@ -138,192 +151,67 @@ const getStoredUser = () => {
   return null;
 };
 
-// Supabase profile helpers
-export const apiGetProfile = async (userId?: string) => {
-  try {
-    const storedUser = getStoredUser();
-    let targetId = userId || storedUser?.id;
-    let targetEmail: string | undefined = storedUser?.email;
-
-    if (!targetId && !targetEmail) {
-      const { data: { session } } = await supabase.auth.getSession();
-      targetId = session?.user?.id;
-      if (!targetEmail) targetEmail = session?.user?.email;
-    }
-
-    if (!targetId && !targetEmail) return { data: { profile: storedUser || {} } };
-
-    let query = supabase.from("profiles").select("*");
-    if (isValidUuid(targetId) && targetEmail) {
-      query = query.or(`id.eq.${targetId},email.ilike.${targetEmail}`);
-    } else if (isValidUuid(targetId)) {
-      query = query.eq("id", targetId);
-    } else if (targetEmail) {
-      query = query.ilike("email", targetEmail);
-    } else {
-      return { data: { profile: storedUser || {} } };
-    }
-
-    const { data: profile, error } = await query.limit(1).maybeSingle();
-
-    if (error || !profile) {
-      const localFallback = storedUser || {};
-      const persistedImg = localFallback.image || getPersistedUserAvatar(targetId, targetEmail) || "";
-      return { data: { profile: persistedImg ? { ...localFallback, image: persistedImg, avatar_url: persistedImg } : localFallback } };
-    }
-
-    const resolvedImg =
-      profile.image ||
-      getPersistedUserAvatar(profile.id || targetId, profile.email || targetEmail) ||
-      storedUser?.image ||
-      "";
-
-    return {
-      data: {
-        profile: {
-          id: profile.id,
-          full_name: profile.name,
-          name: profile.name,
-          email: profile.email,
-          role: profile.role,
-          status: profile.status,
-          phone: profile.phone || "",
-          date_of_birth: profile.date_of_birth || "",
-          dob: profile.date_of_birth || "",
-          gender: profile.gender || "",
-          blood_group: profile.blood_group || "",
-          bloodGroup: profile.blood_group || "",
-          address: profile.address || "",
-          image: resolvedImg,
-          avatar_url: resolvedImg,
-          specialty: profile.specialty || "",
-          hospital_name: profile.hospital_name || "",
-          join_date: profile.join_date
-        }
-      }
-    };
-  } catch (err) {
-    console.error("apiGetProfile error:", err);
-    return { data: { profile: getStoredUser() || {} } };
+// Authoritative PostgreSQL Profile Helpers (/api/profile & /api/profile/avatar)
+export const apiGetProfile = async (_userId?: string) => {
+  const res = await fetch("/api/profile", {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.profile) {
+    throw new Error(json?.error || "Failed to load profile from server.");
   }
+  return { data: { profile: json.profile } };
 };
 
 export const apiUpdateProfile = async (data: ProfileUpdateInput) => {
-  try {
-    const storedUser = getStoredUser();
-    let targetId = data.id || storedUser?.id;
-    let targetEmail: string | undefined = data.email || storedUser?.email;
-
-    if (!targetId && !targetEmail) {
-      const { data: { session } } = await supabase.auth.getSession();
-      targetId = session?.user?.id;
-      if (!targetEmail) targetEmail = session?.user?.email;
-    }
-
-    if (!targetId && !targetEmail) throw new Error("User session or email missing.");
-
-    const updatePayload: ProfileUpdatePayload = {
-      updated_at: new Date().toISOString()
-    };
-    const profileName = data.full_name || data.name;
-    if (profileName) updatePayload.name = profileName.trim();
-    if (data.phone !== undefined) updatePayload.phone = (data.phone || "").trim();
-    if (data.date_of_birth || data.dob) updatePayload.date_of_birth = data.date_of_birth || data.dob;
-    if (data.gender !== undefined) updatePayload.gender = data.gender;
-    if (data.blood_group || data.bloodGroup) updatePayload.blood_group = data.blood_group || data.bloodGroup;
-    if (data.address !== undefined) updatePayload.address = (data.address || "").trim();
-    if (data.image || data.avatar_url) updatePayload.image = data.image || data.avatar_url;
-    if (data.specialty !== undefined) updatePayload.specialty = data.specialty;
-    if (data.hospital_name !== undefined) updatePayload.hospital_name = data.hospital_name;
-
-    let updated: any = null;
-
-    // Persist to Supabase if a valid, non-dummy key is configured
-    if (isSupabaseConfigured) {
-      try {
-        let existingProfile: any = null;
-        if (isValidUuid(targetId) && targetEmail) {
-          const { data: ep } = await supabase.from("profiles").select("*").or(`id.eq.${targetId},email.ilike.${targetEmail}`).maybeSingle();
-          existingProfile = ep;
-        } else if (isValidUuid(targetId)) {
-          const { data: ep } = await supabase.from("profiles").select("*").eq("id", targetId).maybeSingle();
-          existingProfile = ep;
-        } else if (targetEmail) {
-          const { data: ep } = await supabase.from("profiles").select("*").ilike("email", targetEmail).maybeSingle();
-          existingProfile = ep;
-        }
-
-        if (existingProfile) {
-          const { data: u, error } = await supabase
-            .from("profiles")
-            .update(updatePayload)
-            .eq("id", existingProfile.id)
-            .select()
-            .maybeSingle();
-
-          if (error) {
-            console.warn("Supabase profile update notice:", error.message);
-          } else {
-            updated = u;
-          }
-        } else {
-          const insertPayload = {
-            name: updatePayload.name || targetEmail?.split("@")[0] || "User",
-            email: targetEmail?.toLowerCase(),
-            role: storedUser?.role || "patient",
-            status: "active",
-            ...updatePayload
-          };
-          const { data: created, error } = await supabase
-            .from("profiles")
-            .insert(insertPayload)
-            .select()
-            .maybeSingle();
-
-          if (error) {
-            console.warn("Supabase profile insert notice:", error.message);
-          } else {
-            updated = created;
-          }
-        }
-      } catch (dbErr: any) {
-        console.warn("Database sync notice (resilient mode active):", dbErr?.message || dbErr);
-      }
-    }
-
-    // Merge everything into a consistent, robust profile state
-    const effectiveProfile = {
-      ...(storedUser || {}),
-      ...(updated || {}),
-      ...updatePayload,
-      id: updated?.id || targetId || storedUser?.id || "user-current",
-      email: targetEmail || storedUser?.email,
-    };
-
-    // Always sync local storage sessions
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem("oxpecker_mock_user", JSON.stringify(effectiveProfile));
-        localStorage.setItem("oxpecker_user", JSON.stringify(effectiveProfile));
-        if (targetId) {
-          localStorage.setItem(`hp_profile_${targetId}`, JSON.stringify(effectiveProfile));
-        }
-      } catch {}
-    }
-
-    if (updatePayload.image) {
-      saveUserAvatarEverywhere({
-        id: effectiveProfile.id,
-        email: effectiveProfile.email,
-        image: updatePayload.image,
-      });
-    }
-
-    return { data: { profile: effectiveProfile } };
-  } catch (err: unknown) {
-    console.error("apiUpdateProfile error:", err);
-    throw err;
+  const res = await fetch("/api/profile", {
+    method: "PUT",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.profile) {
+    throw new Error(json?.error || "Failed to save profile to database.");
   }
+  return { data: { profile: json.profile, user: json.user } };
+};
+
+export const apiUploadAvatar = async (image: string) => {
+  const res = await fetch("/api/profile/avatar", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) {
+    throw new Error(json?.error || "Failed to upload profile photo.");
+  }
+  return {
+    avatarUrl: json.avatarUrl as string,
+    profile: json.profile,
+  };
+};
+
+export const apiDeleteAvatar = async () => {
+  const res = await fetch("/api/profile/avatar", {
+    method: "DELETE",
+    credentials: "include",
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) {
+    throw new Error(json?.error || "Failed to remove profile photo.");
+  }
+  return {
+    avatarUrl: null,
+    profile: json.profile,
+  };
 };
 
 // Image to Data URL Helper for zero-configuration persistent image storage

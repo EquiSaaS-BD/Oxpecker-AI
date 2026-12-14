@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, withDbTimeout } from '@/lib/prisma';
+import { extractSlots } from '@/lib/voice/doctor-search';
 
 // ============================================
 // Types
@@ -18,137 +19,13 @@ interface Doctor {
   rating: number;
   reviewCount: number;
   photoUrl: string;
+  lat: number | null;
+  lng: number | null;
   videoConsult: boolean;
+  gender: string | null;
+  slots: ReturnType<typeof extractSlots>;
 }
 
-// ============================================
-// Mock Data - Realistic Bangladeshi Doctors
-// ============================================
-
-const doctors: Doctor[] = [
-  {
-    id: 'doc-001',
-    name: 'Prof. Dr. Md. Rafiqul Islam',
-    degree: 'MBBS, FCPS (Medicine), MD (Cardiology)',
-    speciality: 'Cardiology',
-    experience: 22,
-    hospital: 'National Heart Foundation Hospital & Research Institute',
-    consultationFee: 1500,
-    languages: ['Bangla', 'English'],
-    location: 'Mirpur, Dhaka',
-    rating: 4.8,
-    reviewCount: 342,
-    photoUrl: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=300&h=300&fit=crop',
-    videoConsult: true,
-  },
-  {
-    id: 'doc-002',
-    name: 'Dr. Farzana Akter',
-    degree: 'MBBS, BCS (Health), FCPS (Gynaecology & Obstetrics)',
-    speciality: 'Gynaecology & Obstetrics',
-    experience: 14,
-    hospital: 'Bangabandhu Sheikh Mujib Medical University (BSMMU)',
-    consultationFee: 1200,
-    languages: ['Bangla', 'English'],
-    location: 'Shahbag, Dhaka',
-    rating: 4.7,
-    reviewCount: 287,
-    photoUrl: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=300&h=300&fit=crop',
-    videoConsult: true,
-  },
-  {
-    id: 'doc-003',
-    name: 'Dr. Tanvir Hossain',
-    degree: 'MBBS, MS (Orthopaedics)',
-    speciality: 'Orthopaedics',
-    experience: 10,
-    hospital: 'National Institute of Traumatology & Orthopaedic Rehabilitation (NITOR)',
-    consultationFee: 1000,
-    languages: ['Bangla', 'English', 'Hindi'],
-    location: 'Sher-e-Bangla Nagar, Dhaka',
-    rating: 4.5,
-    reviewCount: 198,
-    photoUrl: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=300&h=300&fit=crop',
-    videoConsult: false,
-  },
-  {
-    id: 'doc-004',
-    name: 'Prof. Dr. Salma Begum',
-    degree: 'MBBS, FCPS (Paediatrics), FRCP (Edinburgh)',
-    speciality: 'Paediatrics',
-    experience: 25,
-    hospital: 'Dhaka Shishu (Children) Hospital',
-    consultationFee: 1500,
-    languages: ['Bangla', 'English'],
-    location: 'Sher-e-Bangla Nagar, Dhaka',
-    rating: 4.9,
-    reviewCount: 510,
-    photoUrl: 'https://images.unsplash.com/photo-1594824432258-2022d4f3b14b?w=300&h=300&fit=crop',
-    videoConsult: true,
-  },
-  {
-    id: 'doc-005',
-    name: 'Dr. Abul Kalam Azad',
-    degree: 'MBBS, FCPS (Dermatology & Venereology)',
-    speciality: 'Dermatology',
-    experience: 12,
-    hospital: 'Square Hospital',
-    consultationFee: 1200,
-    languages: ['Bangla', 'English'],
-    location: 'Panthapath, Dhaka',
-    rating: 4.6,
-    reviewCount: 215,
-    photoUrl: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?w=300&h=300&fit=crop',
-    videoConsult: true,
-  },
-  {
-    id: 'doc-006',
-    name: 'Dr. Nazmul Haque',
-    degree: 'MBBS, MD (Neurology)',
-    speciality: 'Neurology',
-    experience: 16,
-    hospital: 'National Institute of Neurosciences & Hospital',
-    consultationFee: 1300,
-    languages: ['Bangla', 'English'],
-    location: 'Agargaon, Dhaka',
-    rating: 4.7,
-    reviewCount: 178,
-    photoUrl: 'https://images.unsplash.com/photo-1582750433449-648ed127bb54?w=300&h=300&fit=crop',
-    videoConsult: false,
-  },
-  {
-    id: 'doc-007',
-    name: 'Dr. Hasina Akhter',
-    degree: 'MBBS, BCS (Health), FCPS (Medicine), MD (Gastroenterology)',
-    speciality: 'Gastroenterology',
-    experience: 18,
-    hospital: 'United Hospital',
-    consultationFee: 1500,
-    languages: ['Bangla', 'English'],
-    location: 'Gulshan, Dhaka',
-    rating: 4.8,
-    reviewCount: 264,
-    photoUrl: 'https://images.unsplash.com/photo-1651008376811-b90baee60c1f?w=300&h=300&fit=crop',
-    videoConsult: true,
-  },
-  {
-    id: 'doc-008',
-    name: 'Dr. Shahriar Kabir',
-    degree: 'MBBS, FCPS (ENT)',
-    speciality: 'ENT (Ear, Nose & Throat)',
-    experience: 9,
-    hospital: 'Labaid Specialized Hospital',
-    consultationFee: 800,
-    languages: ['Bangla', 'English', 'Urdu'],
-    location: 'Dhanmondi, Dhaka',
-    rating: 4.4,
-    reviewCount: 132,
-    photoUrl: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=300&h=300&fit=crop',
-    videoConsult: true,
-  },
-];
-
-// ============================================
 // GET /api/doctors/search
 // ============================================
 
@@ -160,17 +37,17 @@ export async function GET(request: NextRequest) {
   const location = searchParams.get('location')?.toLowerCase();
   const q = searchParams.get('q')?.toLowerCase();
 
-  let dbDoctors: Doctor[] = [];
+  let results: Doctor[];
   try {
     const rows = await withDbTimeout(
       prisma.doctor.findMany({
-        where: { isActive: true },
+        where: { isActive: true, ...(speciality ? { speciality: { contains: speciality, mode: "insensitive" } } : {}), ...(name ? { name: { contains: name, mode: "insensitive" } } : {}) },
         orderBy: { rating: 'desc' },
         take: 50,
       }),
-      1500
+      4000
     );
-    dbDoctors = rows.map((r) => ({
+    results = rows.map((r) => ({
       id: r.id,
       name: r.name,
       degree: r.degree,
@@ -182,13 +59,17 @@ export async function GET(request: NextRequest) {
       location: r.location,
       rating: r.rating,
       reviewCount: r.reviewCount,
-      photoUrl: r.photoUrl || 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=300&h=300&fit=crop',
+      photoUrl: r.photoUrl || '',
+      lat: r.lat,
+      lng: r.lng,
       videoConsult: r.videoConsult,
+      gender: r.gender ?? null,
+      slots: extractSlots(r.availableSlots),
     }));
-  } catch {}
-
-  const existingIds = new Set(dbDoctors.map((d) => d.id));
-  let results = [...dbDoctors, ...doctors.filter((d) => !existingIds.has(d.id))];
+  } catch (error) {
+    console.error("DOCTOR_SEARCH_DATABASE_READ_FAILED", error);
+    return NextResponse.json({ error: "Doctor directory is temporarily unavailable." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 
   // Filter by speciality
   if (speciality) {
@@ -229,8 +110,6 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json(results, {
     status: 200,
-    headers: {
-      'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
-    },
+    headers: { 'Cache-Control': 'no-store' },
   });
 }

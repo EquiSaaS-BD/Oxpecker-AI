@@ -1,5 +1,4 @@
 import { prisma, withDbTimeout } from "@/lib/prisma";
-import { INITIAL_HEALTH_CARDS } from "@/lib/healthpass";
 import { generateDGHSFHIRBundle } from "@/lib/dghs-fhir";
 
 export interface VitalsSnapshot {
@@ -203,146 +202,22 @@ export function computeBmiAndCategory(
 }
 
 function buildInitialHubMemoryStore(): HubMemoryStore {
-  const patients: MemoryPatientRecord[] = INITIAL_HEALTH_CARDS.slice(0, 4).map((card, idx) => {
-    const heightCm = idx === 0 ? 170 : 165;
-    const weightKg = idx === 0 ? 70 : 64;
-    const { bmi } = computeBmiAndCategory(heightCm, weightKg);
-    return {
-      id: card.patient_id || `pat-seed-${idx + 1}`,
-      mrn: card.card_number || `HP-2026-900${idx + 1}`,
-      organizationId: "org-default",
-      name: idx === 0 ? "Rahim Uddin" : card.english_name || card.patient_name,
-      age: card.date_of_birth ? Math.max(1, 2026 - parseInt(card.date_of_birth.slice(0, 4), 10)) : 38,
-      gender: card.gender || "Male",
-      phone: card.personal_phone || "+880 1711-000000",
-      email: idx === 0 ? "patient@shustota.ai" : `citizen${idx + 1}@oxpecker.ai`,
-      nidNumber: card.nid_number || null,
-      bloodGroup: card.blood_group || "A+",
-      dateOfBirth: card.date_of_birth || "1988-04-12",
-      photoUrl: card.patient_image || "/images/user-avatar.jpg",
-      heightCm,
-      weightKg,
-      bmi,
-      allergies: Array.isArray(card.allergies) ? card.allergies : [],
-      chronicConditions: Array.isArray(card.chronic_conditions)
-        ? card.chronic_conditions.map((c: any) => (typeof c === "string" ? c : c.name)).filter(Boolean)
-        : [],
-      vitalsSnapshot: {
-        bloodPressure: card.vitals?.blood_pressure || "126/82 mmHg",
-        heartRate: card.vitals?.heart_rate || "76 bpm",
-        spo2: card.vitals?.spo2 || "98%",
-        bloodGlucose: card.vitals?.blood_glucose || "112 mg/dL",
-        temperature: card.vitals?.temperature || "98.6°F",
-        updatedAt: new Date().toISOString(),
-      },
-      externalIds: {},
-      createdAt: new Date(Date.now() - 86400_000 * 30).toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  });
-
-  const primary = patients[0];
-  const card0 = INITIAL_HEALTH_CARDS[0];
-
-  const prescriptions: HubMemoryStore["prescriptions"] = [
-    {
-      id: "rx-seed-001",
-      patientId: primary.id,
-      organizationId: "org-default",
-      doctorId: "doc-1",
-      doctorName: "Prof. Dr. Aminul Rahman",
-      hospitalName: "BIRDEM General Hospital",
-      diagnosis: "Type-2 Diabetes Mellitus & Essential Hypertension (Follow-Up)",
-      chiefComplaint: "Routine glycemic & blood pressure review",
-      advice: "Low-salt diabetic diet, brisk walk 30 mins daily, check fasting sugar biweekly.",
-      date: "2026-10-18",
-      medicines: (card0?.current_medications || []).map((m: any, i: number) => ({
-        id: `m-${i}`,
-        brand_name: m.name,
-        generic_name: m.name,
-        strength: m.dosage,
-        dosage: m.frequency,
-        duration: m.duration,
-      })),
-      savingsBdt: 340,
-      ddiAlertsCount: 0,
-      createdAt: "2026-10-18T10:30:00.000Z",
-    },
-  ];
-
-  const labReports: HubMemoryStore["labReports"] = (card0?.diagnostic_reports || []).slice(0, 3).map((r: any, idx: number) => ({
-    id: r.id || `rep-seed-${idx + 1}`,
-    patientId: primary.id,
-    organizationId: "org-default",
-    name: r.title,
-    type: r.category || "Pathology",
-    facilityName: r.hospital,
-    doctorName: r.verified_by,
-    reportDate: r.date,
-    status: r.status || "Normal",
-    summary: r.summary,
-    findings: r.parameters || [],
-    externalRefId: r.lab_ref,
-    createdAt: r.date ? new Date(r.date).toISOString() : new Date().toISOString(),
-  }));
-
-  const appointments: HubMemoryStore["appointments"] = [
-    {
-      id: "apt-seed-001",
-      patientId: primary.id,
-      organizationId: "org-default",
-      doctorId: "doc-1",
-      doctorName: "Prof. Dr. Ahmed Rahman, FCPS, MD",
-      specialty: "Interventional Cardiology",
-      hospitalName: "National Heart Foundation & Research Institute",
-      dateTime: "2026-11-20T10:30:00.000Z",
-      date: "2026-11-20",
-      time: "10:30 AM",
-      type: "in_person",
-      status: "confirmed",
-      source: "oxpecker",
-      notes: "Quarterly lipid & ECG review",
-      fee: 1200,
-      createdAt: new Date(Date.now() - 86400_000 * 2).toISOString(),
-    },
-  ];
-
   return {
-    patients,
-    appointments,
-    prescriptions,
-    labReports,
+    patients: [],
+    appointments: [],
+    prescriptions: [],
+    labReports: [],
     apiKeys: [],
-    syncLogs: [
-      {
-        id: "sync-seed-001",
-        organizationId: "org-default",
-        direction: "inbound",
-        channel: "rest_api",
-        entityType: "Patient+LabReport",
-        externalRefId: "LAB-SQ-2026-8812",
-        status: "success",
-        recordsProcessed: 1,
-        createdAt: new Date(Date.now() - 3600_000).toISOString(),
-      },
-    ],
-    orgConfigs: {
-      "org-default": {
-        organizationId: "org-default",
-        slug: "oxpecker-flagship-hospital",
-        name: "Dhaka Central Specialized Hospital",
-        licenseTier: "hospital_pro",
-        licenseKey: "OXP-ENT-2026-BD-9941",
-        dghsFacilityCode: "HFR-BD-10004821",
-        webhookUrl: "",
-        webhookSecret: "whsec_oxpecker_clinic_demo_2026",
-        syncStatus: "active",
-      },
-    },
+    syncLogs: [],
+    orgConfigs: {},
   };
 }
 
 const globalHub = globalThis as unknown as { __oxpeckerHubStore?: HubMemoryStore };
+
+function memoryModeEnabled(): boolean {
+  return process.env.NODE_ENV !== "production" && process.env.HUB_IN_MEMORY_TEST_MODE === "true";
+}
 
 export function getHubMemoryStore(): HubMemoryStore {
   if (!globalHub.__oxpeckerHubStore) {
@@ -483,8 +358,9 @@ export async function resolveOrUpsertUnifiedPatient(
       resolvedId = dbMatch.id;
       resolvedMrn = dbMatch.mrn;
     }
-  } catch {
-    // DB offline fallback handled smoothly via hubMemoryStore below
+  } catch (error) {
+    console.error("UNIFIED_PATIENT_DATABASE_WRITE_FAILED", error);
+    if (!memoryModeEnabled()) throw new Error("Patient record could not be saved to the database.");
   }
 
   const record: MemoryPatientRecord = {
@@ -634,7 +510,10 @@ export async function recordUnifiedClinicalPayload(
         })(),
         1800
       );
-    } catch {}
+    } catch (error) {
+      console.error("UNIFIED_APPOINTMENT_DATABASE_WRITE_FAILED", error);
+      if (!memoryModeEnabled()) throw new Error("Appointment could not be saved to the database.");
+    }
   }
 
   if (payload.prescription) {
@@ -674,7 +553,10 @@ export async function recordUnifiedClinicalPayload(
         }),
         1800
       );
-    } catch {}
+    } catch (error) {
+      console.error("UNIFIED_PRESCRIPTION_DATABASE_WRITE_FAILED", error);
+      if (!memoryModeEnabled()) throw new Error("Prescription could not be saved to the database.");
+    }
   }
 
   if (payload.labReport) {
@@ -714,7 +596,10 @@ export async function recordUnifiedClinicalPayload(
         }),
         1800
       );
-    } catch {}
+    } catch (error) {
+      console.error("UNIFIED_LAB_REPORT_DATABASE_WRITE_FAILED", error);
+      if (!memoryModeEnabled()) throw new Error("Lab report could not be saved to the database.");
+    }
   }
 
   return {
@@ -735,34 +620,23 @@ export async function getPatient360Timeline(query: {
   email?: string | null;
   name?: string | null;
 }) {
-  const store = getHubMemoryStore();
   const normPhone = normalizeBdPhone(query.phone);
   const normEmail = (query.email || "").trim().toLowerCase();
-
-  let patient: MemoryPatientRecord | undefined = store.patients.find((p) => {
-    if (query.patientId && p.id === query.patientId) return true;
-    if (query.mrn && p.mrn.toLowerCase() === query.mrn.toLowerCase()) return true;
-    if (normPhone && normalizeBdPhone(p.phone) === normPhone) return true;
-    if (normEmail && (p.email || "").toLowerCase() === normEmail) return true;
-    if (query.name && p.name.toLowerCase() === query.name.trim().toLowerCase()) return true;
-    return false;
-  });
-
-  if (!patient) {
-    patient = store.patients[0];
-  }
-
   let dbAppointments: any[] = [];
   let dbPrescriptions: any[] = [];
   let dbLabReports: any[] = [];
   let dbDocs: any[] = [];
-
+  let patient: MemoryPatientRecord | undefined;
   try {
     const dbData = await withDbTimeout(
       (async () => {
-        const orClauses: any[] = [{ id: patient!.id }, { mrn: patient!.mrn }];
+        const orClauses: any[] = [];
+        if (query.patientId) orClauses.push({ id: query.patientId });
+        if (query.mrn) orClauses.push({ mrn: query.mrn });
         if (normPhone) orClauses.push({ phone: { contains: normPhone.slice(-8) } });
         if (normEmail) orClauses.push({ email: normEmail });
+        if (query.name) orClauses.push({ name: query.name.trim() });
+        if (orClauses.length === 0) return null;
 
         const dbPatient = await prisma.patient.findFirst({
           where: { OR: orClauses },
@@ -782,47 +656,51 @@ export async function getPatient360Timeline(query: {
           : [];
         return { dbPatient, docs };
       })(),
-      1800
+      4500
     );
 
     if (dbData?.dbPatient) {
       const p = dbData.dbPatient;
-      const { bmi } = computeBmiAndCategory(p.heightCm ?? patient.heightCm, p.weightKg ?? patient.weightKg);
+      const { bmi } = computeBmiAndCategory(p.heightCm, p.weightKg);
       patient = {
-        ...patient,
         id: p.id,
         mrn: p.mrn,
+        organizationId: p.organizationId,
         name: p.name,
-        age: p.age ?? patient.age,
-        gender: p.gender ?? patient.gender,
-        phone: p.phone ?? patient.phone,
-        email: p.email ?? patient.email,
-        nidNumber: p.nidNumber ?? patient.nidNumber,
-        bloodGroup: p.bloodGroup ?? patient.bloodGroup,
-        dateOfBirth: p.dateOfBirth ?? patient.dateOfBirth,
-        photoUrl: p.photoUrl ?? patient.photoUrl,
-        heightCm: p.heightCm ?? patient.heightCm,
-        weightKg: p.weightKg ?? patient.weightKg,
+        age: p.age,
+        gender: p.gender,
+        phone: p.phone,
+        email: p.email,
+        nidNumber: p.nidNumber,
+        bloodGroup: p.bloodGroup,
+        dateOfBirth: p.dateOfBirth,
+        photoUrl: p.photoUrl,
+        heightCm: p.heightCm,
+        weightKg: p.weightKg,
         bmi: p.bmi ?? bmi,
-        allergies: Array.isArray(p.allergies) ? (p.allergies as string[]) : patient.allergies,
-        chronicConditions: Array.isArray(p.chronicConditions) ? (p.chronicConditions as string[]) : patient.chronicConditions,
-        vitalsSnapshot: (p.vitalsSnapshot as VitalsSnapshot) || patient.vitalsSnapshot,
+        allergies: Array.isArray(p.allergies) ? (p.allergies as string[]) : [],
+        chronicConditions: Array.isArray(p.chronicConditions) ? (p.chronicConditions as string[]) : [],
+        vitalsSnapshot: (p.vitalsSnapshot as VitalsSnapshot) || {},
+        externalIds: (p.externalIds as Record<string, string>) || {},
+        createdAt: p.createdAt.toISOString(),
+        updatedAt: p.updatedAt.toISOString(),
       };
       dbAppointments = p.appointments || [];
       dbPrescriptions = p.prescriptions || [];
       dbLabReports = p.labReports || [];
       dbDocs = dbData.docs || [];
     }
-  } catch {
-    // Graceful fallback to memory store
+  } catch (error) {
+    console.error("PATIENT_360_DATABASE_READ_FAILED", error);
+    throw new Error("Patient records are temporarily unavailable. Please try again shortly.");
   }
 
-  const memAppointments = store.appointments.filter((a) => a.patientId === patient!.id);
-  const memPrescriptions = store.prescriptions.filter((r) => r.patientId === patient!.id);
-  const memReports = store.labReports.filter((l) => l.patientId === patient!.id);
+  if (!patient) {
+    throw new Error("PATIENT_360_NOT_FOUND");
+  }
 
   const mergedAppointmentsMap = new Map<string, any>();
-  [...dbAppointments, ...memAppointments].forEach((a) => {
+  dbAppointments.forEach((a) => {
     const id = String(a.id);
     if (!mergedAppointmentsMap.has(id)) {
       mergedAppointmentsMap.set(id, {
@@ -843,7 +721,7 @@ export async function getPatient360Timeline(query: {
   });
 
   const mergedRxMap = new Map<string, any>();
-  [...dbPrescriptions, ...memPrescriptions].forEach((rx) => {
+  dbPrescriptions.forEach((rx) => {
     const id = String(rx.id);
     if (!mergedRxMap.has(id)) {
       mergedRxMap.set(id, {
@@ -862,7 +740,7 @@ export async function getPatient360Timeline(query: {
   });
 
   const mergedReportsMap = new Map<string, any>();
-  [...dbLabReports, ...memReports].forEach((rep) => {
+  dbLabReports.forEach((rep) => {
     const id = String(rep.id);
     if (!mergedReportsMap.has(id)) {
       mergedReportsMap.set(id, {

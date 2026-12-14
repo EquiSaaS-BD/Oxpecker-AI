@@ -390,7 +390,10 @@ export default function RegisterPage() {
       const timeoutId = setTimeout(() => controller.abort(), 6000);
       const checkRes = await fetch("/api/auth/oauth-check", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${gUser.accessToken}`,
+        },
         credentials: "include",
         signal: controller.signal,
         body: JSON.stringify({

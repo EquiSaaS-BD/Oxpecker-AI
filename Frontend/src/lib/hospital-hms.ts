@@ -2961,6 +2961,84 @@ export function updateBedStatus(
   return updated;
 }
 
+export async function fetchHospitalBedsFromDb(): Promise<BedGig[]> {
+  const res = await fetch("/api/hospital/hms?type=beds", {
+    credentials: "include",
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(json?.beds)) {
+    throw new Error(json?.error || "Failed to load hospital beds from database.");
+  }
+  return json.beds as BedGig[];
+}
+
+export async function saveHospitalBedToDb(bed: BedGig): Promise<BedGig> {
+  const sanitizedBed: BedGig = {
+    ...bed,
+    image:
+      bed.image ||
+      (bed.images && bed.images.length > 0
+        ? bed.images[0]
+        : "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=800&h=500&fit=crop"),
+    images:
+      Array.isArray(bed.images) && bed.images.length > 0
+        ? bed.images
+        : bed.image
+        ? [bed.image]
+        : [],
+  };
+  const res = await fetch("/api/hospital/hms", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "save_bed", payload: sanitizedBed }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.bed) {
+    throw new Error(json?.error || "Failed to save bed to database.");
+  }
+  return json.bed as BedGig;
+}
+
+export async function updateBedStatusInDb(
+  bedId: string,
+  status: BedGig["status"],
+  patientName?: string,
+  patientId?: string
+): Promise<BedGig> {
+  const res = await fetch("/api/hospital/hms", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "update_bed_status",
+      payload: { bedId, status, patientName, patientId },
+    }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.bed) {
+    throw new Error(json?.error || "Failed to update bed status in database.");
+  }
+  return json.bed as BedGig;
+}
+
+export async function deleteHospitalBedFromDb(id: string): Promise<void> {
+  const res = await fetch("/api/hospital/hms", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "delete_bed", payload: { id } }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) {
+    throw new Error(json?.error || "Failed to delete bed from database.");
+  }
+}
+
 // ====== Bookings Persistence & Synchronization ======
 
 export function getHospitalBookings(): BedBooking[] {

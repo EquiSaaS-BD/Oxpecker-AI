@@ -26,20 +26,57 @@ import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import type { BedGig, BedStatus } from "@/types/hospital-hms";
 import {
-  getHospitalBeds,
-  deleteHospitalBed,
-  updateBedStatus,
+  fetchHospitalBedsFromDb,
+  deleteHospitalBedFromDb,
+  updateBedStatusInDb,
 } from "@/lib/hospital-hms";
+import { apiUpdateProfile, apiUploadAvatar, compressAndResizeImage } from "@/lib/api";
 
 export default function HospitalProfilePage() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const [beds, setBeds] = useState<BedGig[]>([]);
   const [selectedFilter, setSelectedFilter] = useState<string>("All");
+  const [coverUrl, setCoverUrl] = useState<string>(
+    "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=1600&h=600&fit=crop"
+  );
 
-  // Load Beds on Mount
+  // Load Beds & Cover from PostgreSQL on Mount
   useEffect(() => {
-    setBeds(getHospitalBeds());
+    fetchHospitalBedsFromDb().then(setBeds).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (user?.profileMeta?.hospitalCoverUrl) {
+      setCoverUrl(user.profileMeta.hospitalCoverUrl);
+    }
+  }, [user?.profileMeta?.hospitalCoverUrl]);
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressAndResizeImage(file, 1200, 600, 0.8);
+      await apiUpdateProfile({ profileMeta: { hospitalCoverUrl: compressed } });
+      setCoverUrl(compressed);
+      await refreshUser();
+      toast.success("Hospital cover photo saved to database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update cover photo.");
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressAndResizeImage(file, 400, 400, 0.82);
+      await apiUploadAvatar(compressed);
+      await refreshUser();
+      toast.success("Hospital logo saved to database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update hospital logo.");
+    }
+  };
 
   // Quick stats
   const totalBeds = beds.length;
@@ -53,24 +90,34 @@ export default function HospitalProfilePage() {
       ? beds
       : beds.filter((b) => b.category === selectedFilter || b.status === selectedFilter);
 
-  // Delete Bed Gig
-  const handleDelete = (id: string, e: React.MouseEvent) => {
+  // Delete Bed Gig from PostgreSQL
+  const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
     if (confirm(`Are you sure you want to remove bed ${id} from your hospital registry?`)) {
-      const updated = deleteHospitalBed(id);
-      setBeds(updated);
-      toast.success(`Bed ${id} removed successfully`);
+      try {
+        await deleteHospitalBedFromDb(id);
+        const refreshed = await fetchHospitalBedsFromDb();
+        setBeds(refreshed);
+        toast.success(`Bed ${id} removed from database`);
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to remove bed.");
+      }
     }
   };
 
-  // Quick Status Toggle
-  const handleStatusChange = (bedId: string, newStatus: BedStatus, e: React.MouseEvent) => {
+  // Quick Status Toggle in PostgreSQL
+  const handleStatusChange = async (bedId: string, newStatus: BedStatus, e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    const updated = updateBedStatus(bedId, newStatus);
-    setBeds(updated);
-    toast.info(`Bed ${bedId} status changed to ${newStatus}`);
+    try {
+      await updateBedStatusInDb(bedId, newStatus);
+      const refreshed = await fetchHospitalBedsFromDb();
+      setBeds(refreshed);
+      toast.info(`Bed ${bedId} status saved as ${newStatus}`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update bed status.");
+    }
   };
 
   return (
@@ -81,7 +128,7 @@ export default function HospitalProfilePage() {
         {/* Cover Photo */}
         <div className="relative w-full h-[220px] sm:h-[260px] bg-slate-900 group">
           <Image
-            src="https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=1600&h=600&fit=crop"
+            src={coverUrl}
             alt="Hospital Banner"
             fill
             priority
@@ -93,29 +140,31 @@ export default function HospitalProfilePage() {
             <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/90 text-white text-xs font-bold shadow-md backdrop-blur-md">
               <ShieldCheck size={14} /> Singapore Hospital Ecosystem
             </span>
-            <button className="bg-white/90 hover:bg-white text-slate-800 h-9 px-3.5 rounded-xl flex items-center gap-2 text-xs font-bold shadow-md transition-all cursor-pointer">
+            <label className="bg-white/90 hover:bg-white text-slate-800 h-9 px-3.5 rounded-xl flex items-center gap-2 text-xs font-bold shadow-md transition-all cursor-pointer">
               <Camera size={15} />
               Change Cover
-            </button>
+              <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
+            </label>
           </div>
         </div>
 
         {/* Profile Info Row */}
         <div className="px-6 pb-6 pt-16 relative">
           {/* Hospital Logo Avatar */}
-          <div className="absolute -top-[55px] left-6 group cursor-pointer">
+          <label className="absolute -top-[55px] left-6 group cursor-pointer">
             <div className="w-[110px] h-[110px] rounded-2xl border-4 border-white shadow-xl bg-white relative overflow-hidden flex items-center justify-center">
               <Image
-                src="/images/Oxpecker_Full.png"
+                src={user?.image || "/images/Oxpecker_Full.png"}
                 alt="Hospital Logo"
                 fill
-                className="object-contain p-2"
+                className={user?.image ? "object-cover" : "object-contain p-2"}
               />
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                 <Camera className="text-white" size={22} />
               </div>
             </div>
-          </div>
+            <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+          </label>
 
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mt-1">
             <div>

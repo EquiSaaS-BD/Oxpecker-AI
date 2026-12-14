@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   Bell, Smartphone, Mail, Volume2, Globe2, Save
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
+import { apiGetProfile, apiUpdateProfile } from "@/lib/api";
 
 export default function NotificationsSettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
@@ -21,16 +22,31 @@ export default function NotificationsSettingsPage() {
     language: "en"
   });
 
+  useEffect(() => {
+    apiGetProfile()
+      .then((res) => {
+        const saved = res?.data?.profile?.profileMeta?.doctorNotifications;
+        if (saved && typeof saved === "object") {
+          setPreferences((prev) => ({ ...prev, ...saved }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const handleToggle = (key: keyof typeof preferences) => {
     setPreferences({ ...preferences, [key]: !preferences[key] });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setIsSaving(true);
-    setTimeout(() => {
+    try {
+      await apiUpdateProfile({ profileMeta: { doctorNotifications: preferences } });
+      toast.success("Preferences saved to database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save preferences.");
+    } finally {
       setIsSaving(false);
-      toast.success("Preferences updated successfully!");
-    }, 1000);
+    }
   };
 
   const ToggleSwitch = ({ checked, onChange }: { checked: boolean, onChange: () => void }) => (

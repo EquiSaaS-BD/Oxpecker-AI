@@ -5,19 +5,15 @@ import {
   CreditCard, ShieldCheck, AlertTriangle, CheckCircle2,
   Lock, ArrowRight, User, Droplet, Phone, MapPin,
   Calendar, Camera, FileCheck, Sparkles, Scale, Compass,
-  ScanFace, Edit3, HelpCircle, Headphones, MessageSquare,
-  Check, X, ExternalLink, Zap,
+  Edit3, HelpCircle, Headphones, MessageSquare,
+  Check, X, ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  isHealthPassActivated,
-  setHealthPassActivated,
   BANGLADESH_ZILAS,
-  generateCardNumber,
 } from "@/lib/healthpass";
 import { LocationAutocompleteInput, SelectedLocationData } from "@/components/shared/LocationAutocompleteInput";
-import { BiometricVerificationModal } from "@/components/health-card/BiometricVerificationModal";
 import { apiUpdateProfile } from "@/lib/api";
 import { WhatsAppIcon } from "@/components/shared/WhatsAppIcon";
 
@@ -40,77 +36,77 @@ interface Props {
 }
 
 export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props) {
-  const patientId = userData.id || "current";
-  const [isActivated, setIsActivated] = useState(true);
-  const [cardNumber, setCardNumber] = useState("HP-2026-94821");
+  const patientId = userData.id || "";
+  const [isActivated, setIsActivated] = useState(false);
+  const [cardNumber, setCardNumber] = useState("");
 
   // Form states for activation completeness and card information
-  const [nidNumber, setNidNumber] = useState(userData.nid || "1995 2698 4401 2390");
-  const [personalPhone, setPersonalPhone] = useState(userData.phone || "+880 1712-345678");
-  const [personalHasWhatsApp, setPersonalHasWhatsApp] = useState(true);
-  const [emergencyName, setEmergencyName] = useState(userData.emergency_contact || "Fatema Begum");
-  const [emergencyPhone, setEmergencyPhone] = useState("01819-876543");
-  const [emergencyRelation, setEmergencyRelation] = useState("Mother");
-  const [emergencyHasWhatsApp, setEmergencyHasWhatsApp] = useState(true);
-  const [maritalStatus, setMaritalStatus] = useState("Married");
-  const [address, setAddress] = useState(userData.address || "Dhanmondi, Dhaka");
-  const [selectedZila, setSelectedZila] = useState("Dhaka");
-  const [postCode, setPostCode] = useState("1205");
+  const [nidNumber, setNidNumber] = useState(userData.nid || "");
+  const [personalPhone, setPersonalPhone] = useState(userData.phone || "");
+  const [personalHasWhatsApp, setPersonalHasWhatsApp] = useState(false);
+  const [emergencyName, setEmergencyName] = useState(userData.emergency_contact || "");
+  const [emergencyPhone, setEmergencyPhone] = useState("");
+  const [emergencyRelation, setEmergencyRelation] = useState("");
+  const [emergencyHasWhatsApp, setEmergencyHasWhatsApp] = useState(false);
+  const [maritalStatus, setMaritalStatus] = useState("");
+  const [address, setAddress] = useState(userData.address || "");
+  const [selectedZila, setSelectedZila] = useState("");
+  const [postCode, setPostCode] = useState("");
 
   // Interaction states
   const [isEditingCard, setIsEditingCard] = useState(false);
-  const [isActivating, setIsActivating] = useState(false);
   const [isSavingChanges, setIsSavingChanges] = useState(false);
-  const [legalAcknowledged, setLegalAcknowledged] = useState(true);
-  const [showBiometricModal, setShowBiometricModal] = useState(false);
+  const [legalAcknowledged, setLegalAcknowledged] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
 
-  const effectiveName = userData.name || "Md. Rafiqul Islam";
-  const effectiveBlood = userData.bloodGroup || userData.blood_group || "A+";
+  const effectiveName = userData.name || "";
+  const effectiveBlood = userData.bloodGroup || userData.blood_group || "";
 
   useEffect(() => {
-    setIsActivated(isHealthPassActivated(patientId));
-
-    // Load stored card override if any
-    const savedCard = localStorage.getItem(`hp_card_${patientId}`);
-    if (savedCard) {
+    let active = true;
+    async function loadCard() {
       try {
-        const parsed = JSON.parse(savedCard);
-        if (parsed.personal_phone) setPersonalPhone(parsed.personal_phone);
-        if (parsed.personal_has_whatsapp !== undefined) setPersonalHasWhatsApp(parsed.personal_has_whatsapp);
-        if (parsed.emergency_contact_name) setEmergencyName(parsed.emergency_contact_name);
-        if (parsed.emergency_contact_phone) setEmergencyPhone(parsed.emergency_contact_phone);
-        if (parsed.emergency_contact_relation) setEmergencyRelation(parsed.emergency_contact_relation);
-        if (parsed.emergency_has_whatsapp !== undefined) setEmergencyHasWhatsApp(parsed.emergency_has_whatsapp);
-        if (parsed.nid_number) setNidNumber(parsed.nid_number);
-        if (parsed.card_number) setCardNumber(parsed.card_number);
-        if (parsed.address) setAddress(parsed.address);
-        if (parsed.marital_status) setMaritalStatus(parsed.marital_status);
-      } catch {}
-    } else if (userData.phone) {
-      setPersonalPhone(userData.phone);
+        const res = await fetch("/api/healthpass/card", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("HealthPass details could not be loaded");
+        const json = await res.json().catch(() => null);
+        const c = json?.card;
+        if (!active) return;
+        setIsActivated(Boolean(c?.is_activated));
+        if (!c) return;
+        if (c.card_number) setCardNumber(c.card_number);
+        if (c.personal_phone) setPersonalPhone(c.personal_phone);
+        if (c.personal_has_whatsapp !== undefined) setPersonalHasWhatsApp(Boolean(c.personal_has_whatsapp));
+        if (c.emergency_contact_name) setEmergencyName(c.emergency_contact_name);
+        if (c.emergency_contact_phone) setEmergencyPhone(c.emergency_contact_phone);
+        if (c.emergency_contact_relation) setEmergencyRelation(c.emergency_contact_relation);
+        if (c.emergency_has_whatsapp !== undefined) setEmergencyHasWhatsApp(Boolean(c.emergency_has_whatsapp));
+        if (c.nid_number) setNidNumber(c.nid_number);
+        if (c.address) setAddress(c.address);
+        if (c.zila) setSelectedZila(c.zila);
+        if (c.post_code) setPostCode(c.post_code);
+        if (c.marital_status) setMaritalStatus(c.marital_status);
+      } catch (error) {
+        console.error("HEALTHPASS_SETTINGS_LOAD_FAILED", error);
+        toast.error("HealthPass-এর তথ্য লোড করা যায়নি");
+      }
     }
-
-    // Load stored location if any
-    const savedLoc = localStorage.getItem(`hp_location_${patientId}`);
-    if (savedLoc) {
-      try {
-        const parsed = JSON.parse(savedLoc);
-        if (parsed.zila) setSelectedZila(parsed.zila);
-        if (parsed.post_code) setPostCode(parsed.post_code);
-        if (parsed.address && !savedCard) setAddress(parsed.address);
-      } catch {}
-    }
-  }, [patientId, userData.address, userData.phone]);
+    void loadCard();
+    return () => {
+      active = false;
+    };
+  }, [patientId]);
 
   // 8-Point Comprehensive Validation Check
   const checklist = [
     { label: "Full Name (পূর্ণ নাম)", isDone: Boolean(effectiveName?.trim()), key: "name" },
     { label: "Blood Group (রক্তের গ্রুপ)", isDone: Boolean(effectiveBlood?.trim()), key: "bloodGroup" },
-    { label: "Date of Birth (জন্ম তারিখ)", isDone: Boolean(userData.dob?.trim() || true), key: "dob" },
-    { label: "Gender (লিঙ্গ)", isDone: Boolean(userData.gender?.trim() || true), key: "gender" },
+    { label: "Date of Birth (জন্ম তারিখ)", isDone: Boolean(userData.dob?.trim()), key: "dob" },
+    { label: "Gender (লিঙ্গ)", isDone: Boolean(userData.gender?.trim()), key: "gender" },
     { label: "Personal Mobile (কার্ডধারী মোবাইল)", isDone: Boolean(personalPhone?.trim()), key: "phone" },
-    { label: "Profile Photo (ছবি)", isDone: Boolean(userData.image || true), key: "photo" },
+    { label: "Profile Photo (ছবি)", isDone: Boolean(userData.image), key: "photo" },
     { label: "National ID (NID)", isDone: Boolean(nidNumber?.trim()), key: "nid" },
     { label: "Parent/ICE Contact (অভিভাবক যোগাযোগ)", isDone: Boolean(emergencyName?.trim() && emergencyPhone?.trim()), key: "ice" },
   ];
@@ -118,203 +114,71 @@ export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props)
   const completedCount = checklist.filter((item) => item.isDone).length;
   const isProfileComplete = completedCount >= 6;
 
-  const handleLocationSelect = (loc: SelectedLocationData) => {
+  const persistCardToDatabase = async (overrides: Record<string, any> = {}) => {
+    const payload = {
+      patient_name: effectiveName,
+      nid_number: nidNumber,
+      personal_phone: personalPhone,
+      personal_has_whatsapp: personalHasWhatsApp,
+      emergency_contact_name: emergencyName,
+      emergency_contact_phone: emergencyPhone,
+      emergency_contact_relation: emergencyRelation,
+      emergency_has_whatsapp: emergencyHasWhatsApp,
+      marital_status: maritalStatus,
+      address,
+      zila: selectedZila,
+      post_code: postCode,
+      card_number: cardNumber,
+      ...overrides,
+    };
+    const res = await fetch("/api/healthpass/card", {
+      method: "PUT",
+      credentials: "include",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.card) {
+      throw new Error(json?.error || "Failed to save HealthPass details.");
+    }
+    return json.card;
+  };
+
+  const handleLocationSelect = async (loc: SelectedLocationData) => {
     setAddress(loc.address);
     if (loc.zila) setSelectedZila(loc.zila);
     if (loc.postcode) setPostCode(loc.postcode);
-
-    const nowStr = new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    const updatedLoc = {
-      address: loc.address,
-      zila: loc.zila || selectedZila,
-      post_code: loc.postcode || postCode,
-      division: loc.division || "Dhaka",
-      upazila: loc.upazila || "",
-      last_location_sync: nowStr,
-    };
-    localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-  };
-
-  // 1-Click Instant Skip & Activate (Dev / Testing)
-  const handleSkipAndActivate = () => {
-    const newNum = cardNumber || generateCardNumber();
-    setCardNumber(newNum);
-    setHealthPassActivated(patientId, true);
-
-    const nowStr = new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    let currentImage = userData.image;
     try {
-      const existingCard = localStorage.getItem(`hp_card_${patientId}`);
-      if (existingCard) {
-        const parsed = JSON.parse(existingCard);
-        if (parsed.patient_image && !currentImage) currentImage = parsed.patient_image;
-      }
-    } catch {}
-
-    const cardOverride = {
-      address,
-      zila: selectedZila,
-      post_code: postCode,
-      division: "Dhaka",
-      patient_image: currentImage || undefined,
-      personal_phone: personalPhone,
-      personal_has_whatsapp: personalHasWhatsApp,
-      emergency_contact_name: emergencyName,
-      emergency_contact_phone: emergencyPhone,
-      emergency_contact_relation: emergencyRelation,
-      emergency_has_whatsapp: emergencyHasWhatsApp,
-      nid_number: nidNumber,
-      marital_status: maritalStatus,
-      card_number: newNum,
-      last_location_sync: `${nowStr}, ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-    };
-    localStorage.setItem(`hp_card_${patientId}`, JSON.stringify(cardOverride));
-
-    const updatedLoc = {
-      address,
-      zila: selectedZila,
-      post_code: postCode,
-      division: "Dhaka",
-      last_location_sync: nowStr,
-    };
-    localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-
-    setIsActivated(true);
-    toast.success("⚡ Verification bypassed! Oxpecker HealthPass is now active.", { icon: "🚀" });
-    if (onProfileUpdated) onProfileUpdated();
-  };
-
-  // Confirm and Save Card Info (Direct Edit Mode)
-  const handleSaveCardInfo = async () => {
-    setIsSavingChanges(true);
-    try {
-      const nowStr = new Date().toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
+      await persistCardToDatabase({
+        address: loc.address,
+        zila: loc.zila || selectedZila,
+        post_code: loc.postcode || postCode,
+        division: loc.division || "",
+        upazila: loc.upazila || "",
       });
-
-      let currentImage = userData.image;
-      try {
-        const existingCard = localStorage.getItem(`hp_card_${patientId}`);
-        if (existingCard) {
-          const parsed = JSON.parse(existingCard);
-          if (parsed.patient_image && !currentImage) currentImage = parsed.patient_image;
-        }
-      } catch {}
-
-      const cardOverride = {
-        address,
-        zila: selectedZila,
-        post_code: postCode,
-        division: "Dhaka",
-        patient_image: currentImage || undefined,
-        personal_phone: personalPhone,
-        personal_has_whatsapp: personalHasWhatsApp,
-        emergency_contact_name: emergencyName,
-        emergency_contact_phone: emergencyPhone,
-        emergency_contact_relation: emergencyRelation,
-        emergency_has_whatsapp: emergencyHasWhatsApp,
-        nid_number: nidNumber,
-        marital_status: maritalStatus,
-        card_number: cardNumber,
-        last_location_sync: `${nowStr}, ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-      };
-
-      localStorage.setItem(`hp_card_${patientId}`, JSON.stringify(cardOverride));
-
-      const updatedLoc = {
-        address,
-        zila: selectedZila,
-        post_code: postCode,
-        division: "Dhaka",
-        last_location_sync: nowStr,
-      };
-      localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-
-      // Sync address and personal phone to user profile
-      await apiUpdateProfile({
-        id: patientId,
-        address,
-        phone: personalPhone,
-      }).catch(() => {});
-
-      setIsEditingCard(false);
-      toast.success("🎉 Card information confirmed & updated successfully!", { icon: "✅" });
-      if (onProfileUpdated) onProfileUpdated();
-    } catch {
-      toast.error("Failed to save card updates.");
-    } finally {
-      setIsSavingChanges(false);
+    } catch (error) {
+      console.error("HEALTHPASS_LOCATION_SAVE_FAILED", error);
+      toast.error("ঠিকানা সংরক্ষণ করা যায়নি");
     }
   };
 
-  // Full Activation Flow
-  const handleActivate = async () => {
-    setIsActivating(true);
-
-    const newNum = generateCardNumber();
-    setCardNumber(newNum);
-    setHealthPassActivated(patientId, true);
-
-    const nowStr = new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-
-    let currentImage = userData.image;
+  // Confirm and Save Card Info to PostgreSQL
+  const handleSaveCardInfo = async () => {
+    setIsSavingChanges(true);
     try {
-      const existingCard = localStorage.getItem(`hp_card_${patientId}`);
-      if (existingCard) {
-        const parsed = JSON.parse(existingCard);
-        if (parsed.patient_image && !currentImage) currentImage = parsed.patient_image;
-      }
-    } catch {}
-
-    const cardOverride = {
-      address,
-      zila: selectedZila,
-      post_code: postCode,
-      division: "Dhaka",
-      patient_image: currentImage || undefined,
-      personal_phone: personalPhone,
-      personal_has_whatsapp: personalHasWhatsApp,
-      emergency_contact_name: emergencyName,
-      emergency_contact_phone: emergencyPhone,
-      emergency_contact_relation: emergencyRelation,
-      emergency_has_whatsapp: emergencyHasWhatsApp,
-      nid_number: nidNumber,
-      marital_status: maritalStatus,
-      card_number: newNum,
-      last_location_sync: `${nowStr}, ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-    };
-    localStorage.setItem(`hp_card_${patientId}`, JSON.stringify(cardOverride));
-
-    const updatedLoc = {
-      address,
-      zila: selectedZila,
-      post_code: postCode,
-      division: "Dhaka",
-      last_location_sync: nowStr,
-    };
-    localStorage.setItem(`hp_location_${patientId}`, JSON.stringify(updatedLoc));
-
-    setIsActivated(true);
-    setIsActivating(false);
-
-    toast.success("🎉 Your Oxpecker HealthPass Smart Card is now verified & active!");
-    if (onProfileUpdated) onProfileUpdated();
+      const saved = await persistCardToDatabase();
+      if (saved.nid_number !== undefined) setNidNumber(saved.nid_number || "");
+      if (saved.personal_phone !== undefined) setPersonalPhone(saved.personal_phone || "");
+      if (saved.address !== undefined) setAddress(saved.address || "");
+      setIsEditingCard(false);
+      toast.success("Card information saved to database!");
+      if (onProfileUpdated) onProfileUpdated();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save card updates.");
+    } finally {
+      setIsSavingChanges(false);
+    }
   };
 
   return (
@@ -649,63 +513,22 @@ export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props)
         ) : (
           /* Activation Checklist & Form */
           <div className="space-y-6">
-            {/* Biometric & Live Face Match Trigger Banner */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md border border-sky-800/40">
+            {/* Verification capability status */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 text-amber-950 flex items-start gap-3 border border-amber-200">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-400/30 flex items-center justify-center shrink-0">
-                  <ScanFace size={22} />
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={20} />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-white">
-                    Smart Biometric & NID Face Verification
+                  <h4 className="text-sm font-bold">
+                    পরিচয় যাচাই সেবা সংযুক্ত নয়
                   </h4>
-                  <p className="text-[11px] text-sky-200/80">
-                    Scan NID, complete live AI face matching, and device biometric authentication
+                  <p className="text-xs mt-1 text-amber-900">
+                    NID বা biometric provider না থাকায় এই কার্ড এখান থেকে activate/verify করা যাবে না।
                   </p>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={handleSkipAndActivate}
-                  className="px-3.5 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs rounded-xl border border-amber-400/40 flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
-                  title="Skip scan and activate directly for testing"
-                >
-                  <Zap size={14} className="text-amber-400 fill-amber-400" />
-                  <span>Skip for Now</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowBiometricModal(true)}
-                  className="px-4 py-2 bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white font-bold text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0"
-                >
-                  <ScanFace size={15} />
-                  <span>Verify Biometrics</span>
-                </button>
-              </div>
             </div>
-
-            {/* Biometric Verification Modal */}
-            <BiometricVerificationModal
-              isOpen={showBiometricModal}
-              onClose={() => setShowBiometricModal(false)}
-              userName={effectiveName}
-              initialPhoto={userData.image}
-              onVerified={(verified) => {
-                setNidNumber(verified.nid);
-                if (verified.photo) userData.image = verified.photo;
-                if (verified.name_bn) userData.name = verified.name_bn;
-                if (verified.blood_group) {
-                  userData.bloodGroup = verified.blood_group;
-                  userData.blood_group = verified.blood_group;
-                }
-                if (verified.dob) userData.dob = verified.dob;
-                toast.success("🎉 Biometric and NID verification completed successfully!");
-                handleActivate();
-              }}
-            />
 
             {/* 8-Point Visual Checklist */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5">
@@ -722,7 +545,7 @@ export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props)
                   }`}
                 >
                   {isProfileComplete
-                    ? "100% Ready"
+                  ? "তথ্য পূরণ হয়েছে"
                     : `${completedCount}/8 Requirements Met (${Math.round(
                         (completedCount / 8) * 100
                       )}%)`}
@@ -905,32 +728,8 @@ export function HealthPassSettingsSection({ userData, onProfileUpdated }: Props)
               </div>
             </div>
 
-            {/* Activation Buttons (Instant Skip + Full Activate) */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleSkipAndActivate}
-                className="w-full sm:w-auto px-5 h-12 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer text-xs"
-              >
-                <Zap size={16} className="text-amber-600 fill-amber-500" />
-                <span>Skip Verification for Now</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isActivating}
-                onClick={handleActivate}
-                className="w-full sm:w-auto px-8 h-12 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white font-extrabold rounded-2xl transition-all shadow-lg shadow-sky-600/25 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {isActivating ? (
-                  <span>Activating HealthPass...</span>
-                ) : (
-                  <>
-                    <ShieldCheck size={18} />
-                    <span>Activate & Verify HealthPass</span>
-                  </>
-                )}
-              </button>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              পরিচয় যাচাইয়ের নির্ভরযোগ্য সেবা চালু না হওয়া পর্যন্ত এই HealthPass নিষ্ক্রিয় থাকবে। তথ্য সংরক্ষণ করতে “Save changes” ব্যবহার করুন।
             </div>
           </div>
         )}

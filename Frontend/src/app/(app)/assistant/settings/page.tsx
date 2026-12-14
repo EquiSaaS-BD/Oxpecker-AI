@@ -8,18 +8,24 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
+import { apiGetProfile, apiUpdateProfile, apiUploadAvatar } from "@/lib/api";
 
 export default function AssistantSettingsPage() {
-  const { user, logout, updateUser } = useAuth();
+  const { user, logout, updateUser, refreshUser } = useAuth();
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'preferences'>('profile');
-  
+
   // Settings State
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
-  const [language, setLanguage] = useState("English");
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Security password form
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   // Profile Edit State
   const [profileImage, setProfileImage] = useState<string | null>(null);
@@ -35,9 +41,9 @@ export default function AssistantSettingsPage() {
   const [verificationStep, setVerificationStep] = useState<'idle' | 'select' | 'upload' | 'pending'>('idle');
   const [selectedDocType, setSelectedDocType] = useState<'NID' | 'Passport' | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  
+
   // Verification Countdown State
-  const [countdown, setCountdown] = useState(72 * 60 * 60); // 72 hours in seconds
+  const [countdown, setCountdown] = useState(72 * 60 * 60);
 
   useEffect(() => {
     if (verificationStep === 'pending') {
@@ -55,40 +61,36 @@ export default function AssistantSettingsPage() {
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  useEffect(() => {
+  const loadAssistantProfile = async () => {
     try {
-      const savedDark = localStorage.getItem("oxpecker_assistant_dark_mode");
-      if (savedDark === "true") setDarkMode(true);
-    } catch {}
-  }, []);
-
-  // Load user data into form when available
-  useEffect(() => {
-    if (user) {
-      setEditForm(prev => ({
-        ...prev,
-        name: user.name || "",
-        email: user.email || ""
-      }));
-    }
-  }, [user]);
-
-  // Handle Profile Picture Upload
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file && user) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        updateUser({
-          ...user,
-          image: base64String
+      const res = await apiGetProfile();
+      const prof = res?.data?.profile;
+      if (prof) {
+        setEditForm({
+          name: prof.name || "",
+          email: prof.email || "",
+          phone: prof.phone || "+880 1711-000000",
+          address: prof.address || "Dhaka, Bangladesh",
         });
-        toast.success("Profile picture updated successfully!");
-      };
-      reader.readAsDataURL(file);
-    }
+        setProfileImage(prof.image || null);
+        const asstMeta = prof.profileMeta?.assistantSettings;
+        if (asstMeta && typeof asstMeta === "object") {
+          if (typeof asstMeta.notificationsEnabled === "boolean") setNotificationsEnabled(asstMeta.notificationsEnabled);
+          if (typeof asstMeta.darkMode === "boolean") setDarkMode(asstMeta.darkMode);
+          if (typeof asstMeta.twoFactorEnabled === "boolean") setTwoFactorEnabled(asstMeta.twoFactorEnabled);
+          if (asstMeta.verificationStep) setVerificationStep(asstMeta.verificationStep);
+          if (asstMeta.selectedDocType) setSelectedDocType(asstMeta.selectedDocType);
+          if (asstMeta.uploadedFileName) setUploadedFileName(asstMeta.uploadedFileName);
+        }
+      }
+    } catch {}
   };
+
+  useEffect(() => {
+    if (user?.email) {
+      void loadAssistantProfile();
+    }
+  }, [user?.email]);
 
   // Mock Verification State
   const profileCompletion = 80;
@@ -99,17 +101,78 @@ export default function AssistantSettingsPage() {
     toast.success("Logged out successfully");
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (user) {
-      updateUser({
-        ...user,
-        name: editForm.name,
-        email: editForm.email,
-        ...(profileImage ? { image: profileImage } : {}),
+  const handleSaveProfile = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!editForm.name || editForm.name.trim().length < 2) {
+      toast.error("Full name must be at least 2 characters.");
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const res = await apiUpdateProfile({
+        id: user?.id,
+        email: user?.email || editForm.email,
+        name: editForm.name.trim(),
+        phone: editForm.phone,
+        address: editForm.address,
       });
-      toast.success("Profile saved successfully to the database!");
+      if (user && res?.data?.profile) {
+        updateUser({
+          ...user,
+          name: res.data.profile.name,
+          phone: res.data.profile.phone,
+          address: res.data.profile.address,
+          image: res.data.profile.image,
+        });
+      }
+      await refreshUser();
+      await loadAssistantProfile();
       setIsIdentityEditMode(false);
+      toast.success("Assistant profile saved to database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save assistant profile.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const saveAssistantMeta = async (patch: Record<string, any>) => {
+    const nextMeta = {
+      notificationsEnabled,
+      darkMode,
+      twoFactorEnabled,
+      verificationStep,
+      selectedDocType,
+      uploadedFileName,
+      ...patch,
+    };
+    await apiUpdateProfile({
+      profileMeta: { assistantSettings: nextMeta },
+    });
+    await refreshUser();
+  };
+
+  const handlePasswordChange = async () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast.error("Please fill all password fields.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    try {
+      await apiUpdateProfile({ currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("Password updated in database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update password.");
     }
   };
 
@@ -172,7 +235,17 @@ export default function AssistantSettingsPage() {
                   />
                   {/* Upload Overlay */}
                   <ImageUploadCropper 
-                  onUpload={(base64) => { setProfileImage(base64); toast.success("Photo cropped & added! Click Save."); }}
+                  onUpload={async (base64) => {
+                    try {
+                      const uploaded = await apiUploadAvatar(base64);
+                      setProfileImage(uploaded.avatarUrl);
+                      await refreshUser();
+                      await loadAssistantProfile();
+                      toast.success("Profile photo saved to database!");
+                    } catch (err: any) {
+                      toast.error(err?.message || "Failed to save profile photo.");
+                    }
+                  }}
                   buttonText=""
                   icon={<Camera size={20} className="text-slate-900" />}
                   className="absolute inset-0 bg-white/40 flex items-center justify-center opacity-0 group-hover/avatar:opacity-100 transition-opacity cursor-pointer backdrop-blur-sm"
@@ -325,16 +398,7 @@ export default function AssistantSettingsPage() {
                         </div>
                         <div>
                           <label className="text-[12px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Email Address</label>
-                          {isIdentityEditMode ? (
-                            <input 
-                              type="email" 
-                              value={editForm.email}
-                              onChange={(e) => setEditForm({...editForm, email: e.target.value})}
-                              className="w-full bg-white px-4 py-3 rounded-xl border border-blue-200 outline-none focus:ring-4 focus:ring-blue-100 transition-all text-[15px] font-semibold text-slate-800 shadow-sm"
-                            />
-                          ) : (
-                            <p className="text-[15px] font-semibold text-slate-800 bg-slate-50 px-4 py-3 rounded-xl border border-slate-100 transition-all">{user?.email || "Not set"}</p>
-                          )}
+                          <p className="text-[15px] font-semibold text-slate-800 bg-slate-50 px-4 py-3 rounded-xl border border-slate-100 transition-all">{editForm.email || user?.email || "Not set"}</p>
                         </div>
                         <div>
                           <label className="text-[12px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Phone Number</label>
@@ -351,13 +415,14 @@ export default function AssistantSettingsPage() {
                         </div>
                         <div>
                           <label className="text-[12px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Assistant ID (Read-only)</label>
-                          <div className="flex items-center gap-2 opacity-80 cursor-not-allowed">
+                          <div className="flex items-center gap-2 opacity-80">
                             <p className="text-[15px] font-mono font-bold text-[#2F80ED] bg-blue-50 px-4 py-3 rounded-xl border border-blue-100 flex-1">
-                              492 183 029 155
+                              {user?.assistantId || "880000101101"}
                             </p>
                             <button 
+                              type="button"
                               onClick={() => {
-                                navigator.clipboard.writeText("492183029155");
+                                navigator.clipboard.writeText(user?.assistantId || "880000101101");
                                 toast.success("ID Copied!");
                               }}
                               className="h-[46px] px-4 bg-white text-slate-600 font-bold rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors shadow-sm"
@@ -481,12 +546,18 @@ export default function AssistantSettingsPage() {
                               Back
                             </button>
                             <button 
-                              onClick={() => {
-                                if (uploadedFileName) {
-                                  setVerificationStep('pending');
-                                  toast.success("Document submitted for review!");
-                                } else {
+                              type="button"
+                              onClick={async () => {
+                                if (!uploadedFileName) {
                                   toast.error("Please select a file first");
+                                  return;
+                                }
+                                try {
+                                  await saveAssistantMeta({ verificationStep: "pending", selectedDocType, uploadedFileName });
+                                  setVerificationStep('pending');
+                                  toast.success("Document saved & submitted for review!");
+                                } catch (err: any) {
+                                  toast.error(err?.message || "Failed to submit document.");
                                 }
                               }}
                               className={`flex-1 px-4 py-3 font-bold rounded-xl flex items-center justify-center gap-2 transition-all shadow-md ${uploadedFileName ? 'bg-[#2F80ED] text-white hover:bg-blue-600 active:scale-95' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}`}
@@ -531,20 +602,21 @@ export default function AssistantSettingsPage() {
                     <div className="space-y-6">
                       <div>
                         <label className="text-[13px] font-bold text-slate-700 block mb-2">Current Password</label>
-                        <input type="password" placeholder="••••••••" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#2F80ED] transition-colors" />
+                        <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="••••••••" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#2F80ED] transition-colors" />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="text-[13px] font-bold text-slate-700 block mb-2">New Password</label>
-                          <input type="password" placeholder="••••••••" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#2F80ED] transition-colors" />
+                          <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#2F80ED] transition-colors" />
                         </div>
                         <div>
                           <label className="text-[13px] font-bold text-slate-700 block mb-2">Confirm New Password</label>
-                          <input type="password" placeholder="••••••••" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#2F80ED] transition-colors" />
+                          <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[15px] outline-none focus:border-[#2F80ED] transition-colors" />
                         </div>
                       </div>
                       <button 
-                        onClick={() => toast.success("Password successfully updated!")}
+                        type="button"
+                        onClick={handlePasswordChange}
                         className="bg-[#2F80ED] text-white px-6 py-3 rounded-xl font-bold text-[14px] hover:bg-[#256bc7] active:scale-95 transition-all shadow-md w-full sm:w-auto"
                       >
                         Update Password
@@ -555,10 +627,20 @@ export default function AssistantSettingsPage() {
                       <h4 className="text-[16px] font-bold text-slate-800 mb-2">Two-Factor Authentication</h4>
                       <p className="text-[14px] text-slate-500 mb-4">Add an extra layer of security to your account.</p>
                       <button 
-                        onClick={() => toast.success("2FA Setup initiated")}
+                        type="button"
+                        onClick={async () => {
+                          const next = !twoFactorEnabled;
+                          try {
+                            await saveAssistantMeta({ twoFactorEnabled: next });
+                            setTwoFactorEnabled(next);
+                            toast.success(`2FA ${next ? "Enabled" : "Disabled"} in database!`);
+                          } catch (err: any) {
+                            toast.error(err?.message || "Failed to update 2FA.");
+                          }
+                        }}
                         className="bg-white border border-slate-200 text-slate-700 px-6 py-3 rounded-xl font-bold text-[14px] hover:bg-slate-50 active:scale-95 transition-all shadow-sm w-full sm:w-auto"
                       >
-                        Enable 2FA
+                        {twoFactorEnabled ? "Disable 2FA" : "Enable 2FA"}
                       </button>
                     </div>
                   </div>
@@ -584,9 +666,16 @@ export default function AssistantSettingsPage() {
                             </div>
                           </div>
                           <button 
-                            onClick={() => {
-                              setNotificationsEnabled(!notificationsEnabled);
-                              toast(notificationsEnabled ? "Notifications Disabled" : "Notifications Enabled");
+                            type="button"
+                            onClick={async () => {
+                              const next = !notificationsEnabled;
+                              try {
+                                await saveAssistantMeta({ notificationsEnabled: next });
+                                setNotificationsEnabled(next);
+                                toast.success(next ? "Notifications Enabled" : "Notifications Disabled");
+                              } catch (err: any) {
+                                toast.error(err?.message || "Failed to save notification setting.");
+                              }
                             }}
                             className={`w-14 h-8 rounded-full transition-colors relative shadow-inner ${notificationsEnabled ? 'bg-[#22C55E]' : 'bg-slate-200'}`}
                           >
@@ -605,13 +694,16 @@ export default function AssistantSettingsPage() {
                             </div>
                           </div>
                           <button 
-                            onClick={() => {
+                            type="button"
+                            onClick={async () => {
                               const nextDark = !darkMode;
-                              setDarkMode(nextDark);
                               try {
-                                localStorage.setItem("oxpecker_assistant_dark_mode", nextDark ? "true" : "false");
-                              } catch {}
-                              toast.success(nextDark ? "High-contrast dark mode enabled" : "Light clinical theme enabled");
+                                await saveAssistantMeta({ darkMode: nextDark });
+                                setDarkMode(nextDark);
+                                toast.success(nextDark ? "High-contrast dark mode enabled" : "Light clinical theme enabled");
+                              } catch (err: any) {
+                                toast.error(err?.message || "Failed to save theme preference.");
+                              }
                             }}
                             className={`w-14 h-8 rounded-full transition-colors relative shadow-inner ${darkMode ? 'bg-[#2F80ED]' : 'bg-slate-200'}`}
                           >

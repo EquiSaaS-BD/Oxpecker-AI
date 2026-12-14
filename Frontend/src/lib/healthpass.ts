@@ -28,7 +28,7 @@ export const BANGLADESH_ZILAS = [
 
 // ====== Mock HealthPass Database ======
 
-export const INITIAL_HEALTH_CARDS: HealthPassCard[] = [
+const DEMO_HEALTH_CARDS: HealthPassCard[] = [
   {
     id: "hp-001",
     patient_id: "user-001",
@@ -1903,7 +1903,7 @@ export const INITIAL_HEALTH_CARDS: HealthPassCard[] = [
   }
 ];
 
-export const MOCK_MEDICAL_VISITS: MedicalVisit[] = [
+const DEMO_MEDICAL_VISITS: MedicalVisit[] = [
   {
     id: "v-001",
     patient_id: "user-001",
@@ -2019,6 +2019,13 @@ export const MOCK_MEDICAL_VISITS: MedicalVisit[] = [
   },
 ];
 
+const demoHealthPassEnabled =
+  process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ENABLE_DEMO_DATA === "true";
+
+/** Synthetic HealthPass fixtures are opt-in for local development and never included in production builds. */
+export const INITIAL_HEALTH_CARDS: HealthPassCard[] = demoHealthPassEnabled ? DEMO_HEALTH_CARDS : [];
+export const MOCK_MEDICAL_VISITS: MedicalVisit[] = demoHealthPassEnabled ? DEMO_MEDICAL_VISITS : [];
+
 // Helper: Calculate Age from DOB
 export function calculateAge(dobStr?: string): number {
   if (!dobStr) return 0;
@@ -2062,21 +2069,13 @@ export function setHealthPassActivated(patientId: string, activated: boolean) {
 // ====== API & Search Functions ======
 
 export async function getHealthCard(patientId: string): Promise<HealthPassScanData | null> {
-  const card = INITIAL_HEALTH_CARDS.find((c) => c.patient_id === patientId) || INITIAL_HEALTH_CARDS[0];
-  const isAct = isHealthPassActivated(patientId);
-  return {
-    card: { ...card, is_activated: isAct },
-    visits: MOCK_MEDICAL_VISITS,
-  };
+  void patientId;
+  return null;
 }
 
 export async function getHealthCardByNumber(cardNumber: string): Promise<HealthPassScanData | null> {
-  const normalized = cardNumber?.trim().toUpperCase();
-  const card = INITIAL_HEALTH_CARDS.find((c) => c.card_number.toUpperCase() === normalized) || INITIAL_HEALTH_CARDS[0];
-  return {
-    card,
-    visits: MOCK_MEDICAL_VISITS,
-  };
+  void cardNumber;
+  return null;
 }
 
 // ====== Google-Style Bengali-English Transliteration & Synonym Lexicon ======
@@ -2137,26 +2136,9 @@ export function searchHealthCardsGoogleStyle(
   try {
     const rawQ = (query || "").trim().toLowerCase();
     
-    // Load dynamically stored cards from localStorage
+    // The local search engine only exposes explicit development fixtures.
     let allCards = INITIAL_HEALTH_CARDS;
-    if (typeof window !== "undefined") {
-      try {
-        const stored = localStorage.getItem("oxpecker_healthpass_cards");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            allCards = [
-              ...parsed,
-              ...INITIAL_HEALTH_CARDS.filter((c) => !parsed.some((p: any) => p && p.id === c.id)),
-            ];
-          }
-        }
-      } catch {}
-    }
-
-    if (!Array.isArray(allCards) || allCards.length === 0) {
-      allCards = INITIAL_HEALTH_CARDS;
-    }
+    if (!Array.isArray(allCards)) allCards = [];
 
     // If query is empty, return initial order with baseline score
     if (!rawQ) {
@@ -2377,8 +2359,8 @@ export function searchHealthCardsGoogleStyle(
     // If query was non-empty but produced 0 matches, return empty array so UI can show no results
     return scoredResults;
   } catch (err) {
-    console.warn("searchHealthCardsGoogleStyle error:", err);
-    return INITIAL_HEALTH_CARDS.map((card) => ({ card, score: 50, matchReasons: [] }));
+    console.error("HEALTHPASS_LOCAL_SEARCH_FAILED", err);
+    return [];
   }
 }
 
@@ -2403,60 +2385,8 @@ export async function searchHealthCardsAsync(
   query: string, 
   searchType?: "all" | "nid" | "dob" | "phone" | "card" | "card_no" | "name"
 ): Promise<HealthPassScanData[]> {
-  await new Promise((r) => setTimeout(r, 200));
   const cards = searchHealthCards(query, searchType);
-  return cards.map((c) => ({ card: c, visits: MOCK_MEDICAL_VISITS }));
-}
-
-export async function createHealthCard(data: {
-  patientId: string;
-  patientName: string;
-  bloodGroup: string;
-  dob: string;
-  gender: string;
-  nidNumber?: string;
-  birthCertNumber?: string;
-  emergencyContactName: string;
-  emergencyContactPhone: string;
-  emergencyContactRelation: string;
-  zila?: string;
-  postCode?: string;
-  allergies?: string[];
-  chronicConditions?: { name: string; since: string }[];
-}): Promise<HealthPassCard> {
-  const zilaInfo = BANGLADESH_ZILAS.find((z) => z.name === data.zila) || BANGLADESH_ZILAS[0];
-
-  const card: HealthPassCard = {
-    ...INITIAL_HEALTH_CARDS[0],
-    id: `hp-${Date.now()}`,
-    patient_id: data.patientId,
-    card_number: generateCardNumber(),
-    smart_card_uid: `${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
-    patient_name: data.patientName,
-    english_name: data.patientName.toUpperCase(),
-    date_of_birth: data.dob,
-    gender: data.gender,
-    blood_group: data.bloodGroup,
-    nid_number: data.nidNumber || null,
-    birth_cert_number: data.birthCertNumber || null,
-    emergency_contact_name: data.emergencyContactName,
-    emergency_contact_phone: data.emergencyContactPhone,
-    emergency_contact_relation: data.emergencyContactRelation,
-    zila: zilaInfo.name,
-    division: zilaInfo.division,
-    upazila: zilaInfo.defaultUpazila,
-    post_code: data.postCode || zilaInfo.postCode,
-    last_location_sync: `${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}, ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-    verification_status: "verified",
-    verified_at: new Date().toISOString(),
-    is_activated: true,
-    activated_at: new Date().toISOString(),
-    issued_at: new Date().toISOString(),
-    is_active: true,
-  };
-
-  setHealthPassActivated(data.patientId, true);
-  return card;
+  return cards.map((c) => ({ card: c, visits: [] }));
 }
 
 export function formatDate(dateStr: string): string {

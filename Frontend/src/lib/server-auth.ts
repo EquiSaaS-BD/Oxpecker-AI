@@ -16,6 +16,15 @@ export interface SessionUser {
   exp?: number;
 }
 
+export function resolveSessionSyncIdentity(
+  verifiedUser: SessionUser | null,
+  requestedEmail: unknown
+): SessionUser | null {
+  if (!verifiedUser || typeof requestedEmail !== "string") return null;
+  if (verifiedUser.email.trim().toLowerCase() !== requestedEmail.trim().toLowerCase()) return null;
+  return verifiedUser;
+}
+
 function getSessionSecret(): string {
   const secret =
     process.env.AUTH_SESSION_SECRET?.trim() ||
@@ -139,7 +148,9 @@ export async function getSessionUser(request: Request): Promise<SessionUser | nu
             id: data.user.id,
             email: data.user.email || "",
             name: meta.name || meta.full_name || data.user.email || "Authenticated User",
-            role: (meta.role as UserRole) || "patient",
+            // Supabase user metadata is user-editable and cannot grant clinical roles.
+            // Privileged roles come only from the server-owned application database.
+            role: "patient",
             organizationId: meta.organizationId || "org-default",
           };
         }

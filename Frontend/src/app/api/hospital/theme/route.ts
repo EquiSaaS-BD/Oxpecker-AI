@@ -76,61 +76,67 @@ async function saveThemeHandler(req: Request) {
     };
     getThemeMemoryMap()[orgId] = merged;
 
+    if (!merged.hospital_name || !String(merged.hospital_name).trim()) {
+      return NextResponse.json({ error: "Hospital name is required." }, { status: 400 });
+    }
+    merged.hospital_name = String(merged.hospital_name).trim();
+
     if (process.env.DATABASE_URL) {
-      try {
-        await withDbTimeout(
-          prisma.hospitalThemeProfile.upsert({
-            where: { organizationId: orgId },
-            update: {
-              hospitalName: merged.hospital_name,
-              hospitalTagline: merged.hospital_tagline || null,
-              hospitalAddress: merged.hospital_address || null,
-              hospitalHotline: merged.hospital_hotline || null,
-              hospitalPhone: merged.hospital_phone || null,
-              hospitalEmail: merged.hospital_email || null,
-              licenseNo: merged.license_no || null,
-              taxBin: merged.tax_bin || null,
-              logoUrl: merged.logo_url || null,
-              themeStyle: merged.theme_style,
-              watermarkText: merged.watermark_text || null,
-              watermarkOpacity: Number(merged.watermark_opacity ?? 0.08),
-              watermarkEnabled: Boolean(merged.watermark_enabled),
-              stampText: merged.stamp_text || null,
-              stampColor: merged.stamp_color || "#059669",
-              stampEnabled: Boolean(merged.stamp_enabled),
-              signatoryName: merged.signatory_name || null,
-              signatoryDesignation: merged.signatory_designation || null,
-              signatoryBmdc: merged.signatory_bmdc || null,
-            },
-            create: {
-              organizationId: orgId,
-              hospitalName: merged.hospital_name,
-              hospitalTagline: merged.hospital_tagline || null,
-              hospitalAddress: merged.hospital_address || null,
-              hospitalHotline: merged.hospital_hotline || null,
-              hospitalPhone: merged.hospital_phone || null,
-              hospitalEmail: merged.hospital_email || null,
-              licenseNo: merged.license_no || null,
-              taxBin: merged.tax_bin || null,
-              logoUrl: merged.logo_url || null,
-              themeStyle: merged.theme_style,
-              watermarkText: merged.watermark_text || null,
-              watermarkOpacity: Number(merged.watermark_opacity ?? 0.08),
-              watermarkEnabled: Boolean(merged.watermark_enabled),
-              stampText: merged.stamp_text || null,
-              stampColor: merged.stamp_color || "#059669",
-              stampEnabled: Boolean(merged.stamp_enabled),
-              signatoryName: merged.signatory_name || null,
-              signatoryDesignation: merged.signatory_designation || null,
-              signatoryBmdc: merged.signatory_bmdc || null,
-            },
-          }),
-          1500
-        );
-      } catch {}
+      await withDbTimeout(
+        prisma.hospitalThemeProfile.upsert({
+          where: { organizationId: orgId },
+          update: {
+            hospitalName: merged.hospital_name,
+            hospitalTagline: merged.hospital_tagline || null,
+            hospitalAddress: merged.hospital_address || null,
+            hospitalHotline: merged.hospital_hotline || null,
+            hospitalPhone: merged.hospital_phone || null,
+            hospitalEmail: merged.hospital_email || null,
+            licenseNo: merged.license_no || null,
+            taxBin: merged.tax_bin || null,
+            logoUrl: merged.logo_url || null,
+            themeStyle: merged.theme_style,
+            watermarkText: merged.watermark_text || null,
+            watermarkOpacity: Number(merged.watermark_opacity ?? 0.08),
+            watermarkEnabled: Boolean(merged.watermark_enabled),
+            stampText: merged.stamp_text || null,
+            stampColor: merged.stamp_color || "#059669",
+            stampEnabled: Boolean(merged.stamp_enabled),
+            signatoryName: merged.signatory_name || null,
+            signatoryDesignation: merged.signatory_designation || null,
+            signatoryBmdc: merged.signatory_bmdc || null,
+          },
+          create: {
+            organizationId: orgId,
+            hospitalName: merged.hospital_name,
+            hospitalTagline: merged.hospital_tagline || null,
+            hospitalAddress: merged.hospital_address || null,
+            hospitalHotline: merged.hospital_hotline || null,
+            hospitalPhone: merged.hospital_phone || null,
+            hospitalEmail: merged.hospital_email || null,
+            licenseNo: merged.license_no || null,
+            taxBin: merged.tax_bin || null,
+            logoUrl: merged.logo_url || null,
+            themeStyle: merged.theme_style,
+            watermarkText: merged.watermark_text || null,
+            watermarkOpacity: Number(merged.watermark_opacity ?? 0.08),
+            watermarkEnabled: Boolean(merged.watermark_enabled),
+            stampText: merged.stamp_text || null,
+            stampColor: merged.stamp_color || "#059669",
+            stampEnabled: Boolean(merged.stamp_enabled),
+            signatoryName: merged.signatory_name || null,
+            signatoryDesignation: merged.signatory_designation || null,
+            signatoryBmdc: merged.signatory_bmdc || null,
+          },
+        }),
+        4500
+      );
     }
 
-    return NextResponse.json({ success: true, theme: merged });
+    return NextResponse.json(
+      { success: true, theme: merged },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "Failed to update theme." }, { status: 500 });
   }

@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
             bmdcStatus: nextStatus,
           },
         }),
-        2000
+        4500
       );
 
       await withDbTimeout(
@@ -84,15 +84,23 @@ export async function POST(request: NextRequest) {
             reason: `BMDC ${bmdcRegNo} set to ${nextStatus}`,
           },
         }),
-        1500
+        3000
+      ).catch(() => {});
+    } catch (dbErr: any) {
+      return NextResponse.json(
+        { error: dbErr?.message || "Failed to persist BMDC verification to database." },
+        { status: 500 }
       );
-    } catch {}
+    }
 
-    return NextResponse.json({
-      success: true,
-      bmdcRegNo,
-      bmdcStatus: nextStatus,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        bmdcRegNo,
+        bmdcStatus: nextStatus,
+      },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "Failed to submit BMDC credentials." },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Plus, Mic, Camera, ArrowRight, FileText, Activity, Image as ImageIcon, Pill, Apple, FileOutput, X, Paperclip, Stethoscope, Building2, User, HeartPulse } from "lucide-react";
+import { Plus, Mic, Camera, ArrowRight, FileText, Activity, Image as ImageIcon, Pill, Apple, FileOutput, X, Paperclip, Stethoscope, Building2, User, HeartPulse, Phone } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSpeechToText, VoiceMicButton, VoiceWaveform } from "./VoiceInput";
 
@@ -38,12 +38,18 @@ export function ChatInput({
   onSend, 
   onFileUpload,
   selectedMode, 
-  onSelectMode 
+  onSelectMode,
+  voiceCallEnabled,
+  onStartVoiceCall
 }: { 
   onSend: (text: string) => void;
   onFileUpload?: (file: File, analysisType: string, userText?: string, previewUrl?: string) => void;
   selectedMode?: ChatMode | null;
   onSelectMode?: (mode: ChatMode | null) => void;
+  // Voice assistant (feature-flagged): when enabled and the input is empty,
+  // the send-button slot becomes the green call button (confirmed design).
+  voiceCallEnabled?: boolean;
+  onStartVoiceCall?: () => void;
 }) {
   const [text, setText] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -500,20 +506,34 @@ export function ChatInput({
             >
               <Camera size={17} />
             </button>
-            <button 
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSend();
-              }}
-              disabled={!text.trim() && !selectedMode}
-              className={`w-[32px] h-[32px] sm:w-[35px] sm:h-[35px] rounded-full flex items-center justify-center transition-all duration-200 ${
-                (text.trim() || selectedMode) 
-                  ? "bg-[#2797de] text-white shadow-xs hover:bg-[#1f84c4] active:scale-95" 
-                  : "bg-slate-100 text-slate-400"
-              }`}
-            >
-              <ArrowRight size={17} className={(text.trim() || selectedMode) ? "ml-0.5" : ""} strokeWidth={2.5} />
-            </button>
+            {voiceCallEnabled && !text.trim() && !selectedMode && !attachedFile ? (
+              <button
+                type="button"
+                aria-label="কল করুন"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onStartVoiceCall?.();
+                }}
+                className="w-[32px] h-[32px] sm:w-[35px] sm:h-[35px] rounded-full flex items-center justify-center bg-green-500 text-white shadow-xs hover:bg-green-600 active:scale-95 transition-all duration-200"
+              >
+                <Phone size={17} strokeWidth={2.5} />
+              </button>
+            ) : (
+              <button 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleSend();
+                }}
+                disabled={!text.trim() && !selectedMode}
+                className={`w-[32px] h-[32px] sm:w-[35px] sm:h-[35px] rounded-full flex items-center justify-center transition-all duration-200 ${
+                  (text.trim() || selectedMode) 
+                    ? "bg-[#2797de] text-white shadow-xs hover:bg-[#1f84c4] active:scale-95" 
+                    : "bg-slate-100 text-slate-400"
+                }`}
+              >
+                <ArrowRight size={17} className={(text.trim() || selectedMode) ? "ml-0.5" : ""} strokeWidth={2.5} />
+              </button>
+            )}
           </div>
         </div>
 

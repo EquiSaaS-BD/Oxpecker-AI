@@ -4,14 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { ShieldCheck, Save, Camera, Eye, EyeOff, User, Mail, Lock, Phone, KeyRound, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { apiGetProfile, apiUpdateProfile, compressAndResizeImage } from "@/lib/api";
+import { apiGetProfile, apiUpdateProfile, apiUploadAvatar, compressAndResizeImage } from "@/lib/api";
 import { toast, Toaster } from "sonner";
 import Image from "next/image";
-import { ImageUploadCropper } from "@/components/shared/ImageUploadCropper";
-import { supabase } from "@/lib/supabase";
 
 export default function SuperAdminProfilePage() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, refreshUser } = useAuth();
   const [formData, setFormData] = useState<any>({
     name: "",
     email: "",
@@ -30,69 +28,74 @@ export default function SuperAdminProfilePage() {
       const res = await apiGetProfile();
       const prof = res.data.profile || {};
       setFormData({
-        name: prof.name || user?.name || "Supreme Admin",
-        email: prof.email || user?.email || "admin@oxpecker.equisaas-bd.com",
-        password: prof.password || "supremeadmin",
+        name: prof.name || user?.name || "System Administrator",
+        email: prof.email || user?.email || "admin@oxpecker.ai",
+        password: "",
         phone: prof.phone || "+880 1700-000000",
         title: "Supreme System Administrator"
       });
-      if (prof.image) setImagePreview(prof.image);
-      else if (user?.image) setImagePreview(user.image);
-    } catch (e) {
-      toast.error("Failed to load admin profile from database.");
+      setImagePreview(prof.image || prof.avatar_url || null);
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to load admin profile from database.");
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, [user?.email, user?.name]);
 
   useEffect(() => {
-    loadAdminProfile();
-  }, [loadAdminProfile]);
+    if (user?.email) {
+      void loadAdminProfile();
+    }
+  }, [user?.email, loadAdminProfile]);
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     try {
-      // 99% WebP Canvas compression
       const compressedUrl = await compressAndResizeImage(file, 400, 400, 0.75);
-      setImagePreview(compressedUrl);
-      setFormData((prev: any) => ({ ...prev, image: compressedUrl }));
-      toast.success("Profile photo compressed & updated! Click Save Changes.");
-    } catch (err) {
-      toast.error("Failed to process image.");
+      const uploaded = await apiUploadAvatar(compressedUrl);
+      setImagePreview(uploaded.avatarUrl);
+      setFormData((prev: any) => ({ ...prev, image: uploaded.avatarUrl }));
+      await refreshUser();
+      await loadAdminProfile();
+      toast.success("Admin profile photo saved to PostgreSQL!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to upload image.");
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name || formData.name.trim().length < 2) {
+      toast.error("Administrator name must be at least 2 characters.");
+      return;
+    }
     setIsSaving(true);
     try {
-      const { data: updated, error } = await supabase
-        .from("profiles")
-        .update({
-          name: formData.name.trim(),
-          password: formData.password.trim(),
-          phone: formData.phone.trim(),
-          image: formData.image || imagePreview || undefined
-        })
-        .eq("email", formData.email)
-        .select()
-        .single();
+      const res = await apiUpdateProfile({
+        id: user?.id,
+        email: formData.email,
+        name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        ...(formData.password && formData.password.trim().length > 0
+          ? { newPassword: formData.password.trim() }
+          : {}),
+      });
 
-      if (error) throw error;
-
-      toast.success("Super Admin profile updated in Supabase database!");
-      if (user) {
+      if (user && res?.data?.profile) {
         updateUser({
           ...user,
-          name: formData.name.trim(),
-          image: formData.image || imagePreview || user.image
+          name: res.data.profile.name,
+          phone: res.data.profile.phone,
+          image: res.data.profile.image,
         });
       }
-      loadAdminProfile();
+      await refreshUser();
+      await loadAdminProfile();
+      toast.success("Super Admin profile saved to PostgreSQL!");
     } catch (err: any) {
-      toast.error(err.message || "Failed to update profile.");
+      toast.error(err?.message || "Failed to update profile.");
     } finally {
       setIsSaving(false);
     }
@@ -176,12 +179,12 @@ export default function SuperAdminProfilePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Admin Account Password</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">New Admin Password (Optional)</label>
               <div className="relative">
                 <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                 <input
                   type={showPassword ? "text" : "password"}
-                  required
+                  placeholder="Leave blank to keep existing"
                   value={formData.password}
                   onChange={e => setFormData({ ...formData, password: e.target.value })}
                   className="w-full h-10 pl-10 pr-10 border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-900 bg-white font-mono"
@@ -218,7 +221,7 @@ export default function SuperAdminProfilePage() {
             <button
               type="submit"
               disabled={isSaving}
-              className="flex items-center gap-2 px-8 h-12 bg-white hover:bg-slate-50 text-slate-900 font-bold rounded-xl transition-all shadow-md text-sm disabled:opacity-70"
+              className="flex items-center gap-2 px-8 h-12 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition-all shadow-md text-sm disabled:opacity-70 cursor-pointer"
             >
               {isSaving ? (
                 <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

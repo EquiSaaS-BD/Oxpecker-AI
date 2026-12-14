@@ -114,7 +114,7 @@ export const HealthPassCard = forwardRef<HTMLDivElement, Props>(
 
     // Synchronized 100% English location for Residential Address & Bottom Footer
     const getSynchronizedLocation = () => {
-      const post = card.post_code || "1205";
+      const post = card.post_code || "";
 
       if (card.address && card.address.trim().length > 3) {
         const enAddress = normalizeToEnglish(card.address);
@@ -134,8 +134,8 @@ export const HealthPassCard = forwardRef<HTMLDivElement, Props>(
         }`;
 
         const footerCity = area
-          ? `${area}, ${city} - ${post}`
-          : `${city || "DHAKA"} - ${post}`;
+          ? `${area}, ${city}${post ? ` - ${post}` : ""}`
+          : `${city}${post ? ` - ${post}` : ""}`;
 
         return {
           residentialAddress: fullResidential,
@@ -143,9 +143,9 @@ export const HealthPassCard = forwardRef<HTMLDivElement, Props>(
         };
       }
 
-      const enUpazila = normalizeToEnglish(card.upazila) || "Dhanmondi";
-      const enZila = normalizeToEnglish(card.zila) || "Dhaka";
-      const fullLoc = `${enUpazila}, ${enZila} - ${post}`;
+      const enUpazila = normalizeToEnglish(card.upazila) || "";
+      const enZila = normalizeToEnglish(card.zila) || "";
+      const fullLoc = [enUpazila, enZila].filter(Boolean).join(", ") + (post ? ` - ${post}` : "");
 
       return {
         residentialAddress: fullLoc,

@@ -124,54 +124,17 @@ export default function AdminUsersPage() {
     setIsLoading(true);
     setDbError(null);
     try {
-      // 1. Fetch directly from Supabase database
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        throw error;
+      const res = await fetch("/api/admin/users", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(json?.users)) {
+        throw new Error(json?.error || "Failed to load users from PostgreSQL.");
       }
-
-      const formattedUsers = (data || []).map((p: any) => ({
-        id: p.id,
-        name: p.name || "User",
-        email: p.email,
-        role: p.role || "patient",
-        status: p.status || "active",
-        password: p.password || "••••••••",
-        joinDate: p.join_date || (p.created_at ? p.created_at.split("T")[0] : new Date().toISOString().split("T")[0]),
-        phone: p.phone,
-        doctorId: p.doctor_id,
-        assistantId: p.assistant_id
-      }));
-
-      // Merge with default production accounts so demo credentials always appear
-      const existingEmails = new Set(formattedUsers.map((u: any) => u.email?.toLowerCase()));
-      const missingDefaults = DEFAULT_ADMIN_USERS.filter((u) => !existingEmails.has(u.email.toLowerCase()));
-      const mergedUsers = [...formattedUsers, ...missingDefaults];
-
-      setUsers(mergedUsers);
-      // Cache locally for offline resilience
-      localStorage.setItem("oxpecker_synced_users", JSON.stringify(mergedUsers));
+      setUsers(json.users);
     } catch (err: any) {
-      console.warn("Supabase load fallback:", err);
-      // Fallback to locally cached sync if network offline or merge with defaults
-      const cached = localStorage.getItem("oxpecker_synced_users");
-      let baseList = DEFAULT_ADMIN_USERS;
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const existingEmails = new Set(parsed.map((u: any) => u.email?.toLowerCase()));
-            const missing = DEFAULT_ADMIN_USERS.filter((u) => !existingEmails.has(u.email.toLowerCase()));
-            baseList = [...parsed, ...missing];
-          }
-        } catch {}
-      }
-      setUsers(baseList);
-      try { localStorage.setItem("oxpecker_synced_users", JSON.stringify(baseList)); } catch {}
+      setDbError(err?.message || "Failed to connect to PostgreSQL.");
     } finally {
       setIsLoading(false);
     }
@@ -179,33 +142,34 @@ export default function AdminUsersPage() {
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.email || !formData.password) {
+    if (!formData.name.trim() || !formData.email.trim() || !formData.password) {
       toast.error("All fields are required.");
       return;
     }
 
     try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .insert([{
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           name: formData.name.trim(),
           email: formData.email.toLowerCase().trim(),
           password: formData.password.trim(),
           role: formData.role,
           status: formData.status,
-          join_date: new Date().toISOString().split("T")[0]
-        }])
-        .select()
-        .single();
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Failed to create user.");
 
-      if (error) throw error;
-
-      toast.success("User created successfully in database.");
+      toast.success("User created successfully in PostgreSQL!");
       setShowAddModal(false);
       setFormData({ name: "", email: "", password: "", role: "patient", status: "active" });
-      loadUsers();
+      await loadUsers();
     } catch (err: any) {
-      toast.error(err.message || "Failed to create user in database.");
+      toast.error(err?.message || "Failed to create user in database.");
     }
   };
 
@@ -214,37 +178,40 @@ export default function AdminUsersPage() {
     setEditForm({
       name: user.name,
       email: user.email,
-      password: user.password || "",
+      password: "",
       role: user.role,
       status: user.status || "active"
     });
   };
 
   const handleSaveEdit = async () => {
-    if (!editForm.name || !editForm.email) {
+    if (!editForm.name.trim() || !editForm.email.trim()) {
       toast.error("Name and email are required.");
       return;
     }
 
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({
+      const res = await fetch("/api/admin/users", {
+        method: "PUT",
+        credentials: "include",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingUser.id,
           name: editForm.name.trim(),
-          email: editForm.email.toLowerCase().trim(),
-          password: editForm.password.trim(),
           role: editForm.role,
-          status: editForm.status
-        })
-        .eq("id", editingUser.id);
+          status: editForm.status,
+          ...(editForm.password.trim() ? { password: editForm.password.trim() } : {}),
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Failed to update user.");
 
-      if (error) throw error;
-
-      toast.success("User updated successfully.");
+      toast.success("User updated in PostgreSQL!");
       setEditingUser(null);
-      loadUsers();
+      await loadUsers();
     } catch (err: any) {
-      toast.error(err.message || "Failed to update user.");
+      toast.error(err?.message || "Failed to update user.");
     }
   };
 
@@ -256,34 +223,38 @@ export default function AdminUsersPage() {
 
     if (confirm(`Permanently delete user ${user.name} (${user.email})? This cannot be undone.`)) {
       try {
-        const { error } = await supabase
-          .from("profiles")
-          .delete()
-          .eq("id", user.id);
+        const res = await fetch(`/api/admin/users?id=${encodeURIComponent(user.id)}`, {
+          method: "DELETE",
+          credentials: "include",
+          cache: "no-store",
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(json?.error || "Failed to delete user.");
 
-        if (error) throw error;
-
-        toast.success("User permanently deleted from database.");
-        loadUsers();
+        toast.success("User permanently deleted from PostgreSQL.");
+        await loadUsers();
       } catch (err: any) {
-        toast.error(err.message || "Failed to delete user.");
+        toast.error(err?.message || "Failed to delete user.");
       }
     }
   };
 
   const handleStatusChange = async (userId: string, newStatus: string) => {
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({ status: newStatus })
-        .eq("id", userId);
+      const res = await fetch("/api/admin/users", {
+        method: "PUT",
+        credentials: "include",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: userId, status: newStatus }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error || "Failed to update status.");
 
-      if (error) throw error;
-
-      toast.success(`Status updated to ${newStatus}.`);
-      loadUsers();
+      toast.success(`Status updated to ${newStatus} in PostgreSQL.`);
+      await loadUsers();
     } catch (err: any) {
-      toast.error(err.message || "Failed to update status.");
+      toast.error(err?.message || "Failed to update status.");
     }
   };
 

@@ -17,6 +17,9 @@ import {
 } from "../integration-auth";
 import { isRouteAuthorizedForRole, PUBLIC_ROUTES } from "../rbac";
 
+// This suite deliberately exercises its isolated in-memory adapter when no test database is configured.
+process.env.HUB_IN_MEMORY_TEST_MODE = "true";
+
 async function runHubIntegrationTests() {
   let passed = 0;
   let failed = 0;
@@ -139,7 +142,15 @@ async function runHubIntegrationTests() {
       { organizationId: "org-city-care", channel: "widget" }
     );
 
-    const timelineData = await getPatient360Timeline({ phone: `+880${targetPhone.slice(1)}` });
+    const query = { phone: `+880${targetPhone.slice(1)}` };
+    if (!process.env.DATABASE_URL) {
+      await assert.rejects(
+        () => getPatient360Timeline(query),
+        /Patient records are temporarily unavailable/
+      );
+      return;
+    }
+    const timelineData = await getPatient360Timeline(query);
     assert.equal(timelineData.patient.name, "Tariqul Islam");
     assert.equal(timelineData.patient.bmiCategory, "Normal");
     assert.ok(timelineData.appointments.length >= 1);

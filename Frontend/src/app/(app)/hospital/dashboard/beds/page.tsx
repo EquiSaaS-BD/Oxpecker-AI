@@ -53,8 +53,10 @@ import type {
   HospitalDoctor,
 } from "@/types/hospital-hms";
 import {
+  fetchHospitalBedsFromDb,
   getHospitalBeds,
   updateBedStatus,
+  updateBedStatusInDb,
   getHospitalBookings,
   updateBookingStatus,
   getHospitalAdmissions,
@@ -142,9 +144,10 @@ function BedHubContent() {
   const [selectedDossier, setSelectedDossier] = useState<InpatientAdmission | null>(null);
   const [selectedGatePass, setSelectedGatePass] = useState<InpatientAdmission | null>(null);
 
-  // Load all telemetry on mount
+  // Load all telemetry on mount (Beds from PostgreSQL)
   const refreshAllData = () => {
     setBeds(getHospitalBeds());
+    fetchHospitalBedsFromDb().then(setBeds).catch(() => {});
     setBookings(getHospitalBookings());
     setAdmissions(getHospitalAdmissions());
     setDoctors(getHospitalDoctors());
@@ -273,11 +276,16 @@ function BedHubContent() {
     ...BED_CATEGORIES.map((c) => ({ value: c, label: c })),
   ];
 
-  // Bed Status Switcher
-  const handleQuickStatusChange = (bedId: string, status: BedStatus) => {
-    const updated = updateBedStatus(bedId, status);
-    setBeds(updated);
-    toast.info(`Bed ${bedId} updated to ${status}`);
+  // Bed Status Switcher persisted to PostgreSQL
+  const handleQuickStatusChange = async (bedId: string, status: BedStatus) => {
+    try {
+      await updateBedStatusInDb(bedId, status);
+      const updated = await fetchHospitalBedsFromDb();
+      setBeds(updated);
+      toast.info(`Bed ${bedId} updated to ${status}`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update bed status.");
+    }
   };
 
   // 1-Click Check-In from Advance Booking to Live Admission

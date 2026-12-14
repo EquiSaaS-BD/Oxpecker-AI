@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { mockChambers } from "@/lib/doctorMockData";
 import { 
   Building2, Plus, Trash2, Calendar, Clock, MapPin, 
@@ -8,11 +8,39 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast, Toaster } from "sonner";
+import { apiGetProfile, apiUpdateProfile } from "@/lib/api";
 
 export default function ChambersSettingsPage() {
   const [chambers, setChambers] = useState(
     mockChambers.map(c => ({ ...c, active: true }))
   );
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    apiGetProfile()
+      .then((res) => {
+        const list = res?.data?.profile?.profileMeta?.chambers;
+        if (Array.isArray(list)) {
+          setChambers(list);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const persistChambers = async (nextList: typeof chambers, okMsg: string) => {
+    setIsSaving(true);
+    try {
+      await apiUpdateProfile({ profileMeta: { chambers: nextList } });
+      setChambers(nextList);
+      toast.success(okMsg);
+      return true;
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save chamber settings.");
+      return false;
+    } finally {
+      setIsSaving(false);
+    }
+  };
   
   const [showAddForm, setShowAddForm] = useState(false);
   const [newChamber, setNewChamber] = useState({ 
@@ -32,28 +60,30 @@ export default function ChambersSettingsPage() {
     }
   };
 
-  const handleAddChamber = () => {
-    if (!newChamber.name || !newChamber.address || !newChamber.time || newChamber.days.length === 0) {
+  const handleAddChamber = async () => {
+    if (!newChamber.name.trim() || !newChamber.address.trim() || !newChamber.time.trim() || newChamber.days.length === 0) {
       toast.error("Please fill all details and select at least one visiting day.");
       return;
     }
-    setChambers([
+    const nextList = [
       ...chambers,
-      { id: `c${Date.now()}`, ...newChamber, active: true }
-    ]);
-    setShowAddForm(false);
-    setNewChamber({ name: "", address: "", time: "", days: [] });
-    toast.success("New chamber added successfully!");
+      { id: `c${Date.now()}`, ...newChamber, name: newChamber.name.trim(), address: newChamber.address.trim(), time: newChamber.time.trim(), active: true }
+    ];
+    const ok = await persistChambers(nextList, "New chamber saved to database!");
+    if (ok) {
+      setShowAddForm(false);
+      setNewChamber({ name: "", address: "", time: "", days: [] });
+    }
   };
 
-  const handleRemoveChamber = (id: string) => {
-    setChambers(chambers.filter(c => c.id !== id));
-    toast.success("Chamber removed.");
+  const handleRemoveChamber = async (id: string) => {
+    const nextList = chambers.filter(c => c.id !== id);
+    await persistChambers(nextList, "Chamber removed from database.");
   };
 
-  const toggleChamberStatus = (id: string) => {
-    setChambers(chambers.map(c => c.id === id ? { ...c, active: !c.active } : c));
-    toast.success("Chamber status updated.");
+  const toggleChamberStatus = async (id: string) => {
+    const nextList = chambers.map(c => c.id === id ? { ...c, active: !c.active } : c);
+    await persistChambers(nextList, "Chamber status saved to database.");
   };
 
   return (

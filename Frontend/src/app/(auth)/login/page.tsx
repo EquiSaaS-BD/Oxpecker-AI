@@ -91,25 +91,13 @@ function LoginForm() {
     setLoginError(null);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
       const lowerEmail = email.toLowerCase().trim();
       if (typeof window !== "undefined" && user && user.email?.toLowerCase() !== lowerEmail) {
         sessionStorage.removeItem("redirect_after_login");
       }
-      let localProfile: any = null;
-
-      if (typeof window !== "undefined") {
-        try {
-          const localProfiles = JSON.parse(localStorage.getItem("oxpecker_registered_profiles") || "[]");
-          localProfile =
-            localProfiles.find(
-              (p: any) => p.email && p.email.toLowerCase().trim() === lowerEmail
-            ) || null;
-        } catch {}
-      }
-
       const res = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -118,7 +106,6 @@ function LoginForm() {
         body: JSON.stringify({
           email: lowerEmail,
           password,
-          localProfile,
         }),
       });
 
@@ -159,7 +146,10 @@ function LoginForm() {
       const timeoutId = setTimeout(() => controller.abort(), 8000);
       const res = await fetch("/api/auth/oauth-check", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${gUser.accessToken}`,
+        },
         credentials: "include",
         signal: controller.signal,
         body: JSON.stringify({ email: lowerEmail, mode: "login" }),

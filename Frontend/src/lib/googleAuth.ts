@@ -8,6 +8,7 @@ export interface GoogleUserProfile {
   email: string;
   picture: string;
   sub: string;
+  accessToken: string;
 }
 
 export const GOOGLE_CLIENT_ID =
@@ -91,6 +92,7 @@ export async function initiateGoogleSignIn(): Promise<GoogleUserProfile> {
               email: data.email,
               picture: data.picture || "",
               sub: data.sub || data.id || "",
+              accessToken: tokenResponse.access_token,
             });
           } catch (fetchErr: any) {
             reject(new Error(fetchErr.message || "Failed to retrieve Google profile details."));

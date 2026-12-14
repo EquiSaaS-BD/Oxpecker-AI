@@ -7,7 +7,7 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "npx tsx src/lib/__tests__/rbac.test.ts && npx tsx src/lib/__tests__/prescription-intelligence.test.ts && npx tsx src/lib/__tests__/production-hardening.test.ts && npx tsx src/lib/__tests__/hub-integration.test.ts && npx tsx src/lib/__tests__/neurapex-saas.test.ts && npx tsx src/lib/__tests__/doctor-assistant-pairing.test.ts && npx tsx src/lib/__tests__/phase1-phase2-enterprise.test.ts"
+    "test": "npx tsx src/lib/__tests__/rbac.test.ts && npx tsx src/lib/__tests__/prescription-intelligence.test.ts && npx tsx src/lib/__tests__/production-hardening.test.ts && npx tsx src/lib/__tests__/hub-integration.test.ts && npx tsx src/lib/__tests__/neurapex-saas.test.ts && npx tsx src/lib/__tests__/doctor-assistant-pairing.test.ts && npx tsx src/lib/__tests__/phase1-phase2-enterprise.test.ts && npx tsx src/lib/__tests__/google-oauth.test.ts && npx tsx src/lib/__tests__/server-auth-session-sync.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
@@ -31,6 +31,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^1.23.0",
     "next": "^15.1.0",
+    "postcss": "^8.5.35",
     "qrcode.react": "^4.2.0",
     "react": "19.0.0",
     "react-dom": "19.0.0",
@@ -58,5 +59,14 @@
     "prisma": "^5.22.0",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "brace-expansion": "^1.1.21",
+    "next": {
+      "postcss": "$postcss"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.5"
+    }
   }
 }

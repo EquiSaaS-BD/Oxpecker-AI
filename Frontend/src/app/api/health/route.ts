@@ -10,19 +10,20 @@ export async function GET() {
       warmMedicinesDatabase();
     } catch {}
   });
-  let dbStatus: "connected" | "resilient_memory_fallback" = "resilient_memory_fallback";
+  let dbStatus: "connected" | "unavailable" | "not_configured" = "not_configured";
 
   if (process.env.DATABASE_URL) {
     try {
       await withDbTimeout(prisma.$queryRaw`SELECT 1`, 1200);
       dbStatus = "connected";
     } catch {
-      dbStatus = "resilient_memory_fallback";
+      dbStatus = "unavailable";
     }
   }
 
+  const ready = dbStatus === "connected";
   return NextResponse.json({
-    status: "healthy",
+    status: ready ? "healthy" : "degraded",
     service: "oxpecker-ai-web",
     timestamp: new Date().toISOString(),
     services: {
@@ -30,5 +31,5 @@ export async function GET() {
       database: dbStatus,
       backendApiUrl: process.env.NEXT_PUBLIC_API_URL || "https://oxpecker-api.azurewebsites.net",
     },
-  });
+  }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { GoogleMap } from "@/components/shared/GoogleMap";
 import { mockPracticeLocations } from "@/lib/doctorMockData";
 import { 
@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast, Toaster } from "sonner";
+import { apiGetProfile, apiUpdateProfile } from "@/lib/api";
 
 export default function PracticeLocationsPage() {
   const [locations, setLocations] = useState<{ id: string, name: string, address: string, googleMapsLink?: string }[]>([
@@ -16,23 +17,46 @@ export default function PracticeLocationsPage() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [newLocation, setNewLocation] = useState({ name: "", address: "", googleMapsLink: "" });
 
-  const handleAddLocation = () => {
-    if (!newLocation.name || !newLocation.address) {
+  useEffect(() => {
+    apiGetProfile()
+      .then((res) => {
+        const list = res?.data?.profile?.profileMeta?.locations;
+        if (Array.isArray(list)) {
+          setLocations(list);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleAddLocation = async () => {
+    if (!newLocation.name.trim() || !newLocation.address.trim()) {
       toast.error("Name and Address are required.");
       return;
     }
-    setLocations([
+    const nextList = [
       ...locations,
-      { id: `l${Date.now()}`, ...newLocation }
-    ]);
-    setShowAddForm(false);
-    setNewLocation({ name: "", address: "", googleMapsLink: "" });
-    toast.success("Location added successfully!");
+      { id: `l${Date.now()}`, name: newLocation.name.trim(), address: newLocation.address.trim(), googleMapsLink: newLocation.googleMapsLink.trim() }
+    ];
+    try {
+      await apiUpdateProfile({ profileMeta: { locations: nextList } });
+      setLocations(nextList);
+      setShowAddForm(false);
+      setNewLocation({ name: "", address: "", googleMapsLink: "" });
+      toast.success("Location saved to database!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save location.");
+    }
   };
 
-  const handleRemoveLocation = (id: string) => {
-    setLocations(locations.filter(l => l.id !== id));
-    toast.success("Location removed.");
+  const handleRemoveLocation = async (id: string) => {
+    const nextList = locations.filter(l => l.id !== id);
+    try {
+      await apiUpdateProfile({ profileMeta: { locations: nextList } });
+      setLocations(nextList);
+      toast.success("Location removed from database.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to remove location.");
+    }
   };
 
   const copyToClipboard = (text: string) => {

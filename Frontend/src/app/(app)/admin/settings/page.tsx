@@ -21,15 +21,16 @@ export default function AdminSettingsPage() {
   const checkDatabase = async () => {
     setDbStatus("checking");
     try {
-      const { count, error } = await supabase
-        .from("profiles")
-        .select("*", { count: "exact", head: true });
-
-      if (error) {
+      const res = await fetch("/api/admin/users", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.dbConnected) {
         setDbStatus("error");
       } else {
         setDbStatus("connected");
-        setProfileCount(count ?? 0);
+        setProfileCount(json.count ?? 0);
       }
     } catch {
       setDbStatus("error");
@@ -111,21 +112,21 @@ export default function AdminSettingsPage() {
                 <h3 className="text-lg font-bold text-slate-900">Cloud PostgreSQL Database</h3>
                 {dbStatus === "connected" ? (
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                    <CheckCircle2 size={12} /> Connected (Supabase)
+                    <CheckCircle2 size={12} /> Connected (Azure PostgreSQL)
                   </span>
                 ) : dbStatus === "checking" ? (
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
                     <RefreshCw size={12} className="animate-spin" /> Checking
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
-                    Local Storage Mode
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                    Database Connection Issue
                   </span>
                 )}
               </div>
               <p className="text-slate-600 text-sm mt-1 leading-relaxed max-w-2xl">
-                Active project: <code className="font-mono text-slate-800 font-bold">nisjigguleygbjcvfmbb.supabase.co</code>.
-                Synchronizing user profiles, bookings, live queue tokens, and role-based permissions with automatic keep-alive heartbeat.
+                Active instance: <code className="font-mono text-slate-800 font-bold">oxpecker-pg-eastasia-26b.postgres.database.azure.com</code>.
+                Synchronizing user profiles, HealthPass cards, hospital beds, bookings, and role permissions in real time.
               </p>
               {profileCount !== null && (
                 <div className="mt-3 text-xs font-semibold text-slate-500">

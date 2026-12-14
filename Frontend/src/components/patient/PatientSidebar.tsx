@@ -94,8 +94,12 @@ export function PatientSidebar({ isOpen, onClose }: PatientSidebarProps) {
         {/* Patient Quick Profile */}
         <div className="p-6 border-b border-slate-200 shrink-0 bg-white">
           <div className="flex items-center gap-4 mb-2">
-            <div className="w-12 h-12 rounded-2xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 font-bold text-xl shadow-sm">
-              {user?.name?.charAt(0) || "P"}
+            <div className="w-12 h-12 rounded-2xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 font-bold text-xl shadow-sm overflow-hidden relative shrink-0">
+              {user?.image ? (
+                <Image src={user.image} alt={user?.name || "Patient"} fill sizes="48px" className="object-cover" />
+              ) : (
+                user?.name?.charAt(0) || "P"
+              )}
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 line-clamp-1 tracking-tight">

@@ -4,6 +4,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { HackathonProvider } from "@/context/HackathonContext";
 import { BuildathonBanner } from "@/components/shared/BuildathonBanner";
+import { TopLoadingBar } from "@/components/shared/TopLoadingBar";
 import { Toaster } from "sonner";
 import Script from "next/script";
 import { SEO_CONFIG, generateRootJsonLd } from "@/config/seo";
@@ -143,6 +144,7 @@ export default function RootLayout({
         </Script>
       </head>
       <body className="antialiased selection:bg-sky-500 selection:text-white" suppressHydrationWarning>
+        <TopLoadingBar />
         <HackathonProvider>
           <LanguageProvider>
           <AuthProvider>

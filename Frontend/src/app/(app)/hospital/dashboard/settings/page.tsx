@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
-import { supabase } from "@/lib/supabase";
+import { apiGetProfile, apiUpdateProfile } from "@/lib/api";
 import {
   DEFAULT_HOSPITAL_THEME,
   getHospitalThemeConfig,
@@ -42,15 +42,15 @@ import { INITIAL_DIAGNOSTIC_REPORTS } from "@/lib/hospital-diagnostics";
 type TabType = "general" | "branding" | "beds" | "emergency" | "security" | "billing";
 
 export default function HospitalSettingsPage() {
-  const { user, updateUser, logout } = useAuth();
+  const { user, updateUser, refreshUser, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<TabType>("general");
   const [isSaving, setIsSaving] = useState(false);
 
   // --- General Hospital Settings ---
-  const [hospitalName, setHospitalName] = useState(user?.hospital_name || user?.name || "Oxpecker Specialized Hospital");
+  const [hospitalName, setHospitalName] = useState(user?.hospital_name || user?.name || "Dhaka Central Specialized Hospital");
   const [regNo, setRegNo] = useState("DGHS-REG-2024-88412");
   const [hospitalType, setHospitalType] = useState("Specialized Tertiary Hospital");
-  const [email, setEmail] = useState(user?.email || "admin@oxpeckerhospital.com");
+  const [email, setEmail] = useState(user?.email || "hospital@oxpecker.ai");
   const [hotline, setHotline] = useState(user?.phone || "+880 1711-000000");
   const [ambulancePhone, setAmbulancePhone] = useState("+880 1700-112233");
   const [address, setAddress] = useState(user?.address || "House 42, Road 9/A, Dhanmondi, Dhaka-1209");
@@ -89,95 +89,157 @@ export default function HospitalSettingsPage() {
   // --- Branding & Print Theme Configuration ---
   const [themeCfg, setThemeCfg] = useState<HospitalThemeConfig>(DEFAULT_HOSPITAL_THEME);
   const [showSamplePrint, setShowSamplePrint] = useState(false);
+  const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
-  // Load saved Hospital Print Theme on mount
+  const loadHospitalSettings = async () => {
+    try {
+      const [profRes, themeRes] = await Promise.all([
+        apiGetProfile().catch(() => null),
+        fetch("/api/hospital/theme", { credentials: "include", cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+      const prof = profRes?.data?.profile;
+      if (prof) {
+        if (prof.hospital_name || prof.name) setHospitalName(prof.hospital_name || prof.name);
+        if (prof.email) setEmail(prof.email);
+        if (prof.phone !== undefined) setHotline(prof.phone || "");
+        if (prof.address !== undefined) setAddress(prof.address || "");
+        const hs = prof.profileMeta?.hospitalSettings;
+        if (hs && typeof hs === "object") {
+          if (hs.regNo !== undefined) setRegNo(hs.regNo);
+          if (hs.hospitalType !== undefined) setHospitalType(hs.hospitalType);
+          if (hs.ambulancePhone !== undefined) setAmbulancePhone(hs.ambulancePhone);
+          if (hs.website !== undefined) setWebsite(hs.website);
+          if (hs.totalGeneralBeds !== undefined) setTotalGeneralBeds(Number(hs.totalGeneralBeds));
+          if (hs.totalIcuBeds !== undefined) setTotalIcuBeds(Number(hs.totalIcuBeds));
+          if (hs.totalCcuBeds !== undefined) setTotalCcuBeds(Number(hs.totalCcuBeds));
+          if (hs.ventilatorCount !== undefined) setVentilatorCount(Number(hs.ventilatorCount));
+          if (hs.bedBufferAlert !== undefined) setBedBufferAlert(Number(hs.bedBufferAlert));
+          if (typeof hs.oxygenCentralActive === "boolean") setOxygenCentralActive(hs.oxygenCentralActive);
+          if (typeof hs.healthPassAutoTriage === "boolean") setHealthPassAutoTriage(hs.healthPassAutoTriage);
+          if (typeof hs.smsCriticalAlert === "boolean") setSmsCriticalAlert(hs.smsCriticalAlert);
+          if (hs.emergencyChiefDoctor !== undefined) setEmergencyChiefDoctor(hs.emergencyChiefDoctor);
+          if (hs.triageProtocolLevel !== undefined) setTriageProtocolLevel(hs.triageProtocolLevel);
+          if (typeof hs.twoFactorEnabled === "boolean") setTwoFactorEnabled(hs.twoFactorEnabled);
+          if (hs.bankName !== undefined) setBankName(hs.bankName);
+          if (hs.accountNumber !== undefined) setAccountNumber(hs.accountNumber);
+          if (hs.branchName !== undefined) setBranchName(hs.branchName);
+          if (hs.routingNumber !== undefined) setRoutingNumber(hs.routingNumber);
+          if (hs.bkashMerchant !== undefined) setBkashMerchant(hs.bkashMerchant);
+          if (hs.nagadMerchant !== undefined) setNagadMerchant(hs.nagadMerchant);
+          if (typeof hs.autoInvoice === "boolean") setAutoInvoice(hs.autoInvoice);
+        }
+      }
+      if (themeRes?.theme) {
+        setThemeCfg(themeRes.theme);
+      }
+    } catch {
+    } finally {
+      setIsSettingsLoaded(true);
+    }
+  };
+
   useEffect(() => {
     setThemeCfg(getHospitalThemeConfig());
-    fetch("/api/hospital/theme")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((res) => {
-        if (res?.theme) setThemeCfg(res.theme);
-      })
-      .catch(() => {});
-  }, []);
-
-  // Load from Supabase or localStorage on mount
-  useEffect(() => {
-    async function loadData() {
-      try {
-        if (user?.id) {
-          const { data: hosp } = await supabase
-            .from("hospitals")
-            .select("*")
-            .or(`profile_id.eq.${user.id},email.eq.${user.email}`)
-            .maybeSingle();
-
-          if (hosp) {
-            if (hosp.name) setHospitalName(hosp.name);
-            if (hosp.email) setEmail(hosp.email);
-            if (hosp.phone) setHotline(hosp.phone);
-            if (hosp.address) setAddress(hosp.address);
-          }
-        }
-      } catch (e) {
-        console.warn("Could not load hospital settings from DB:", e);
-      }
+    if (user?.email) {
+      void loadHospitalSettings();
     }
-    loadData();
-  }, [user]);
+  }, [user?.email]);
 
-  // Save Settings
+  // Save Settings to PostgreSQL
   const handleSaveSettings = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    setIsSaving(true);
-
-    try {
-      // 1. Update Supabase profiles table
-      if (user?.id) {
-        await supabase
-          .from("profiles")
-          .update({
-            name: hospitalName,
-            hospital_name: hospitalName,
-            phone: hotline,
-            address: address,
-          })
-          .eq("id", user.id);
+    if (!hospitalName || hospitalName.trim().length < 2) {
+      toast.error("Hospital name must be at least 2 characters.");
+      return;
+    }
+    if (newPassword || confirmPassword) {
+      if (newPassword !== confirmPassword) {
+        toast.error("New password and confirm password do not match.");
+        return;
       }
+      if (newPassword.length < 6) {
+        toast.error("New password must be at least 6 characters.");
+        return;
+      }
+    }
 
-      // 2. Update Supabase hospitals table if exists
-      try {
-        await supabase
-          .from("hospitals")
-          .update({
-            name: hospitalName,
-            phone: hotline,
-            address: address,
-          })
-          .or(`profile_id.eq.${user?.id},email.eq.${user?.email}`);
-      } catch {}
-
-      // 3. Persist Hospital Print & Branding Theme to PostgreSQL + localStorage
-      saveHospitalThemeConfig(themeCfg);
-      fetch("/api/hospital/theme", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(themeCfg),
-      }).catch(() => {});
-
-      // 4. Update User Auth Context
-      updateUser({
-        ...user,
-        name: hospitalName,
-        hospital_name: hospitalName,
+    setIsSaving(true);
+    try {
+      const profRes = await apiUpdateProfile({
+        id: user?.id,
+        email: user?.email || email,
+        name: hospitalName.trim(),
+        hospital_name: hospitalName.trim(),
         phone: hotline,
-        address: address,
-      } as any);
+        address,
+        ...(newPassword ? { currentPassword, newPassword } : {}),
+        profileMeta: {
+          hospitalSettings: {
+            regNo,
+            hospitalType,
+            ambulancePhone,
+            website,
+            totalGeneralBeds,
+            totalIcuBeds,
+            totalCcuBeds,
+            ventilatorCount,
+            bedBufferAlert,
+            oxygenCentralActive,
+            healthPassAutoTriage,
+            smsCriticalAlert,
+            emergencyChiefDoctor,
+            triageProtocolLevel,
+            twoFactorEnabled,
+            bankName,
+            accountNumber,
+            branchName,
+            routingNumber,
+            bkashMerchant,
+            nagadMerchant,
+            autoInvoice,
+          },
+        },
+      });
 
-      toast.success("Hospital configuration & print branding saved successfully!");
+      const syncedTheme = {
+        ...themeCfg,
+        hospital_name: hospitalName.trim(),
+        hospital_address: address,
+        hospital_hotline: hotline,
+        hospital_email: email,
+      };
+      const themeRes = await fetch("/api/hospital/theme", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(syncedTheme),
+      });
+      const themeJson = await themeRes.json().catch(() => null);
+      if (!themeRes.ok) {
+        throw new Error(themeJson?.error || "Failed to save hospital print branding.");
+      }
+      saveHospitalThemeConfig(themeJson?.theme || syncedTheme);
+
+      if (user && profRes?.data?.profile) {
+        updateUser({
+          ...user,
+          name: profRes.data.profile.name,
+          hospital_name: profRes.data.profile.hospital_name || profRes.data.profile.name,
+          phone: profRes.data.profile.phone,
+          address: profRes.data.profile.address,
+        });
+      }
+      await refreshUser();
+      await loadHospitalSettings();
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("Hospital settings & branding saved to PostgreSQL!");
     } catch (err: any) {
-      console.error("Save error:", err);
-      toast.error("Failed to save changes. Please try again.");
+      toast.error(err?.message || "Failed to save changes.");
     } finally {
       setIsSaving(false);
     }
@@ -193,7 +255,10 @@ export default function HospitalSettingsPage() {
   ];
 
   return (
-    <div className="w-full space-y-6 pb-12">
+    <div
+      data-settings-loaded={isSettingsLoaded ? "true" : "false"}
+      className="w-full space-y-6 pb-12"
+    >
 
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">

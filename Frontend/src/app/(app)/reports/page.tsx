@@ -3,22 +3,14 @@ import { useAuth } from "@/context/AuthContext";
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { FileText, Download, Eye, File, Calendar, User, Search, Filter, Stethoscope, FlaskConical, Receipt, X, Activity, Pill, Trash2 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { FileText, File, Calendar, User, Search, Stethoscope, FlaskConical, Receipt, Activity, Pill, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { parsePrescriptionTranscription } from "@/lib/prescription-ocr";
 import { PrescriptionReview } from "@/components/prescription/PrescriptionReview";
 import { ReportAnalyzerStudio } from "@/components/reports/ReportAnalyzerStudio";
 
-const mockReports = [
-  { id: 1, title: "Complete Blood Count (CBC)", date: "10 Jul 2026", doctor: "Dr. Sarah Rahman", type: "Lab Result", size: "2.4 MB" },
-  { id: 2, title: "Chest X-Ray Report", date: "05 Jul 2026", doctor: "Dr. Ahmed Khan", type: "Lab Result", size: "5.1 MB" },
-  { id: 3, title: "Prescription - Viral Fever", date: "28 Jun 2026", doctor: "Dr. Farah Islam", type: "Prescription", size: "1.2 MB" },
-  { id: 4, title: "Hospital Discharge Bill", date: "15 Jun 2026", doctor: "Square Hospital", type: "Bill", size: "800 KB" },
-  { id: 5, title: "Lipid Profile Test", date: "02 May 2026", doctor: "Labaid Diagnostic", type: "Lab Result", size: "1.8 MB" },
-  { id: 6, title: "Dermatology Prescription", date: "20 Apr 2026", doctor: "Dr. Tarek Hasan", type: "Prescription", size: "1.1 MB" },
-];
+type ReportRecord = { id: string; title: string; date: string; doctor: string; type: string; size: string };
 
 const categories = ["All", "Lab Result", "Prescription", "Bill"];
 
@@ -27,9 +19,9 @@ export default function ReportsPage(props: any) {
   const { isEmbedded = false } = props;
   const [activeTab, setActiveTab] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedReport, setSelectedReport] = useState<typeof mockReports[0] | null>(null);
   const [savedDocuments, setSavedDocuments] = useState<any[]>([]);
-  const [hubRecords, setHubRecords] = useState<typeof mockReports>([]);
+  const [hubRecords, setHubRecords] = useState<ReportRecord[]>([]);
+  const [reportLoadError, setReportLoadError] = useState("");
   const [savedDocumentsLoading, setSavedDocumentsLoading] = useState(true);
   const [savedDocumentImages, setSavedDocumentImages] = useState<Record<string, string>>({});
   const [loadingDocumentImages, setLoadingDocumentImages] = useState<Record<string, boolean>>({});
@@ -69,7 +61,11 @@ export default function ReportsPage(props: any) {
         // Hydrate clinic-synced lab reports & doctor prescriptions from Patient 360° Hub
         try {
           const hubRes = await fetch("/api/patient/360", { credentials: "include" });
-          if (hubRes.ok && active) {
+          if (!hubRes.ok) {
+            const errorBody = await hubRes.json().catch(() => ({}));
+            throw new Error(errorBody.error || "Health record entries could not be loaded.");
+          }
+          if (active) {
             const hubJson = await hubRes.json();
             const repCards = (hubJson.labReports || []).map((r: any, idx: number) => ({
               id: `hub-rep-${r.id || idx}`,
@@ -88,8 +84,12 @@ export default function ReportsPage(props: any) {
               size: `${Array.isArray(rx.medicines) ? rx.medicines.length : 0} Meds`,
             }));
             setHubRecords([...repCards, ...rxCards]);
+            setReportLoadError("");
           }
-        } catch {}
+        } catch (error) {
+          console.error("REPORTS_HEALTH_RECORD_READ_FAILED", error);
+          if (active) setReportLoadError("Health record entries could not be loaded. Please retry.");
+        }
 
         const { data } = await supabase.auth.getSession();
         if (!data.session?.access_token) {
@@ -139,12 +139,7 @@ export default function ReportsPage(props: any) {
     toast.success("Saved medical document deleted.");
   };
 
-  const handleDownload = (title: string) => {
-    toast.success(`${title} ডাউনলোড শুরু হচ্ছে...`);
-  };
-
-  const combinedReports = hubRecords.length > 0 ? [...hubRecords, ...mockReports] : mockReports;
-  const filteredReports = combinedReports.filter(report => 
+  const filteredReports = hubRecords.filter(report =>
     (activeTab === "All" || report.type === activeTab) &&
     report.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -270,12 +265,13 @@ export default function ReportsPage(props: any) {
           )}
         </section>
         
-        <h2 className="text-lg font-bold text-slate-700 mb-4">Example report cards</h2>
+        <h2 className="text-lg font-bold text-slate-700 mb-4">Health record entries</h2>
+        {reportLoadError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{reportLoadError}</p>}
         {filteredReports.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-[24px] border border-slate-200 shadow-sm">
             <File size={48} className="mx-auto text-slate-600 mb-4" />
             <h3 className="text-[18px] font-bold text-slate-900 mb-1">No reports found</h3>
-            <p className="text-[14px] text-slate-500">We couldn't find any documents matching your search.</p>
+            <p className="text-[14px] text-slate-500">No matching reports or prescriptions are present in your health record.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-5">
@@ -305,23 +301,7 @@ export default function ReportsPage(props: any) {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-3 md:pt-4 border-t border-slate-100 mt-auto">
-                    <span className="text-[12px] md:text-[13px] font-bold text-slate-500">{report.size} • PDF</span>
-                    <div className="flex items-center gap-2">
-                      <button 
-                        onClick={() => setSelectedReport(report)}
-                        className="h-9 md:h-10 px-3 md:px-4 bg-[#00C2A8]/5 hover:bg-[#00C2A8]/10 text-[#00C2A8] rounded-xl font-[800] text-[13px] transition-colors flex items-center gap-2"
-                      >
-                        <Eye size={16} /> <span className="hidden sm:inline">View</span>
-                      </button>
-                      <button 
-                        onClick={() => handleDownload(report.title)}
-                        className="h-9 md:h-10 px-3 md:px-4 bg-white hover:bg-slate-50 text-slate-900 rounded-xl font-[800] text-[13px] shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <Download size={16} /> <span className="hidden sm:inline">Download</span>
-                      </button>
-                    </div>
-                  </div>
+                  <div className="pt-3 md:pt-4 border-t border-slate-100 mt-auto text-[12px] md:text-[13px] text-slate-600">{report.size} · Metadata only</div>
                 </div>
 
               </div>
@@ -329,92 +309,6 @@ export default function ReportsPage(props: any) {
           </div>
         )}
       </div>
-
-      {/* Full Screen Report Viewer Modal */}
-      <AnimatePresence>
-        {selectedReport && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] bg-white/60 backdrop-blur-sm flex items-center justify-center p-0 sm:p-6 lg:p-12"
-          >
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="w-full h-full max-w-[1000px] bg-white rounded-none sm:rounded-[24px] md:rounded-[32px] shadow-2xl flex flex-col overflow-hidden"
-            >
-              {/* Modal Header */}
-              <div className="h-[72px] md:h-[80px] bg-white border-b border-slate-100 flex items-center justify-between px-4 md:px-8 shrink-0">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-[#00C2A8]/10 flex items-center justify-center text-[#00C2A8] shrink-0">
-                    <FileText size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-[16px] md:text-[20px] font-[900] text-slate-900 truncate">{selectedReport.title}</h2>
-                    <p className="text-[12px] md:text-[14px] text-slate-500 font-medium truncate">{selectedReport.date} • {selectedReport.doctor}</p>
-                  </div>
-                </div>
-                
-                <div className="flex items-center gap-2 md:gap-4 shrink-0 pl-4">
-                  <button 
-                    onClick={() => handleDownload(selectedReport.title)}
-                    className="h-10 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-[800] text-[13px] transition-colors hidden sm:flex items-center gap-2 cursor-pointer"
-                  >
-                    <Download size={16} /> Download
-                  </button>
-                  <button 
-                    onClick={() => setSelectedReport(null)}
-                    className="w-10 h-10 bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-500 rounded-full flex items-center justify-center transition-colors"
-                  >
-                    <X size={20} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Modal Body / Report Viewer */}
-              <div className="flex-1 bg-slate-100 p-4 md:p-8 overflow-y-auto flex justify-center custom-scrollbar">
-                <div className="w-full max-w-[700px] h-fit min-h-[800px] bg-white shadow-md border border-slate-200 rounded-[12px] p-8 md:p-12 relative">
-                  
-                  {/* Mock Medical Document Content */}
-                  <div className="border-b-2 border-slate-200 pb-8 mb-8 flex justify-between items-start">
-                    <div>
-                      <h1 className="text-2xl font-[900] text-[#00C2A8] uppercase tracking-wider">Oxpecker AI</h1>
-                      <p className="text-slate-500 text-sm mt-1">Advanced Digital Health</p>
-                    </div>
-                    <div className="text-right">
-                      <h2 className="text-xl font-[800] text-slate-800">{selectedReport.type}</h2>
-                      <p className="text-slate-500 text-sm">{selectedReport.date}</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-6">
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex justify-between">
-                      <div>
-                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Patient Name</p>
-                        <p className="font-bold text-slate-800">{user?.name || "Patient Profile"}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Referred By</p>
-                        <p className="font-bold text-slate-800">{selectedReport.doctor}</p>
-                      </div>
-                    </div>
-
-                    <div className="h-64 w-full border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center text-slate-500 bg-slate-50/50">
-                      <FileText size={48} className="mb-4 opacity-50" />
-                      <p className="font-medium text-slate-700">Digital Medical Document Preview</p>
-                      <p className="text-xs text-slate-400 mt-2">Verified Digital Health Record</p>
-                    </div>
-                  </div>
-                  
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
     </div>
   );
