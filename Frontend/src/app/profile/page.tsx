@@ -26,7 +26,7 @@ export default function ProfilePage() {
     if (!isAuthLoading && !user) {
       window.location.href = "/login";
     }
-  }, [user?.email, isAuthLoading]);
+  }, [user, isAuthLoading]);
 
   const loadProfile = async () => {
     try {
