@@ -31,6 +31,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^1.23.0",
     "next": "^15.1.0",
+    "postcss": "^8.5.35",
     "qrcode.react": "^4.2.0",
     "react": "19.0.0",
     "react-dom": "19.0.0",
@@ -58,5 +59,14 @@
     "prisma": "^5.22.0",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "brace-expansion": "^1.1.21",
+    "next": {
+      "postcss": "$postcss"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.5"
+    }
   }
 }
