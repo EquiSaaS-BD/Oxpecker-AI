@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
+import path from "node:path";
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  outputFileTracingRoot: path.join(__dirname, ".."),
   experimental: {
     // Keep build workers single-process on constrained Windows build hosts.
     cpus: 1,
@@ -12,7 +14,6 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
   images: {
-    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',
