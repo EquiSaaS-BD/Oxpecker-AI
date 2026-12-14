@@ -15,6 +15,7 @@ import {
   normalizeEmail,
   stripSensitiveUserFields,
   verifyPasswordHash,
+  verifySeededDemoPassword,
 } from "@/lib/auth-registry";
 import type { UserRole } from "@/context/AuthContext";
 
