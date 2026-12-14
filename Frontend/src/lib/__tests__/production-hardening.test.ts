@@ -10,6 +10,7 @@ import { generateDGHSFHIRBundle } from "../dghs-fhir";
 import { GET as patient360GET } from "../../app/api/patient/360/route";
 import { GET as appointmentsGET, POST as appointmentsPOST } from "../../app/api/appointments/route";
 import { GET as doctorSearchGET } from "../../app/api/doctors/search/route";
+import { GET as webHealthGET } from "../../app/api/health/route";
 import {
   signSessionToken,
   verifySessionToken,
@@ -218,6 +219,20 @@ async function runHardeningTests() {
       const doctors = await doctorSearchGET(new NextRequest("http://localhost:3000/api/doctors/search"));
       assert.equal(doctors.status, 503);
       assert.match(doctors.headers.get("cache-control") || "", /no-store/i);
+    } finally {
+      if (previousDatabaseUrl !== undefined) process.env.DATABASE_URL = previousDatabaseUrl;
+    }
+  });
+
+  await test("Web readiness does not report healthy when the database is not configured", async () => {
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    delete (process.env as Record<string, string | undefined>).DATABASE_URL;
+    try {
+      const response = await webHealthGET();
+      assert.equal(response.status, 503);
+      const body = await response.json();
+      assert.equal(body.status, "degraded");
+      assert.equal(body.services.database, "not_configured");
     } finally {
       if (previousDatabaseUrl !== undefined) process.env.DATABASE_URL = previousDatabaseUrl;
     }
