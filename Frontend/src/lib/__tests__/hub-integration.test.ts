@@ -139,7 +139,15 @@ async function runHubIntegrationTests() {
       { organizationId: "org-city-care", channel: "widget" }
     );
 
-    const timelineData = await getPatient360Timeline({ phone: `+880${targetPhone.slice(1)}` });
+    const query = { phone: `+880${targetPhone.slice(1)}` };
+    if (!process.env.DATABASE_URL) {
+      await assert.rejects(
+        () => getPatient360Timeline(query),
+        /Patient records are temporarily unavailable/
+      );
+      return;
+    }
+    const timelineData = await getPatient360Timeline(query);
     assert.equal(timelineData.patient.name, "Tariqul Islam");
     assert.equal(timelineData.patient.bmiCategory, "Normal");
     assert.ok(timelineData.appointments.length >= 1);
