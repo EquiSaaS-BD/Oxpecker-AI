@@ -5,6 +5,7 @@ import { estimateCostUsd, VOICE_LIMITS } from "@/lib/voice/limits";
 import { getVoiceSession } from "@/lib/voice/session-store";
 import { prisma, withDbTimeout } from "@/lib/prisma";
 import { requireSessionUser } from "@/lib/server-auth";
+import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -55,12 +56,18 @@ export async function POST(req: NextRequest) {
             metadata: {
               turns: session.turns,
               appointmentId: session.appointmentId,
-              usage: session.usage,
+              usage: {
+                sttSeconds: session.usage.sttSeconds,
+                llmInputTokens: session.usage.llmInputTokens,
+                llmOutputTokens: session.usage.llmOutputTokens,
+                ttsChars: session.usage.ttsChars,
+                dataBytes: session.usage.dataBytes,
+              },
               estimatedCostUsd: Number(estimateCostUsd(session.usage).toFixed(5)),
               ...(session.consentToStoreTranscript && VOICE_LIMITS.storeTranscripts
                 ? { transcript: session.transcript }
                 : {}),
-            },
+            } satisfies Prisma.InputJsonObject,
           },
         }),
         2000
