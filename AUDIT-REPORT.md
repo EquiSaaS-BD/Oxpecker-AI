@@ -44,6 +44,7 @@ Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded samp
 
 - **Google OAuth check was an unauthenticated account-takeover endpoint. FIXED in `d95c587`.** The API now verifies the Google bearer token and verified email through Google userinfo before account lookup, rate-limits attempts, removes the JSON bearer token, and does not cache the response. Evidence: `google-oauth.test.ts` 3/3 passed; targeted ESLint passed. Live provider sign-in remains unverified without a test account.
 - **Password login accepted a caller-supplied local profile and seeded shared passwords. FIXED in `a40c5d3` and `6c5de95`.** Login no longer sends browser profile hashes; the API rejects local-profile sign-in. Seeded identities are reserved and demo login is available only with explicit non-production `ENABLE_DEMO_ACCOUNTS=true`. Evidence: `phase1-phase2-enterprise.test.ts` 11/11 passed; DB-backed login was not run.
+- **HealthPass API can create and return seeded identity/medical data as a real user's card. OPEN CRITICAL.** `Frontend/src/app/api/healthpass/card/route.ts` imports `INITIAL_HEALTH_CARDS` and `MOCK_MEDICAL_VISITS`, `getOrSeedPatientCard()` creates a database row from the first seed template during GET when the user has no card, and the response returns mock visits. `Frontend/src/lib/healthpass.ts` also has `getHealthCard()` returning the first seeded card and mock visits; `Frontend/src/app/(app)/health-card/page.tsx` invokes that fallback. **Impact:** fabricated identity, allergy, medication, and visit details may be presented as a real patient's health record. Stop seed-based reads and implement a verified, DB-backed card creation path; audit existing rows without exposing patient data before any cleanup. This was not fixed because existing production rows could be real or previously seeded and cannot be safely distinguished without a reviewed data migration and staging/test account.
 
 ### Major
 
@@ -80,7 +81,7 @@ Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded samp
 - Deployment guard: `9d12b8a`.
 - Dependency, health, requirements, env docs, lint, build config, tests: `0015b8e`, `e9222fe`, `9ede849`, `8a271cd`, `d0af947`, `e00b9f2`, `b04d617`.
 - Mock-data remediation: `835ad84`, `a27e6f8`, `9f57ae8` (partial; see finding 15).
-- Open findings: remaining mock-data UI paths, live schema/migration reconciliation and DB-backed booking tests, backend URL/driver verification, and historical credential rotation verification.
+- Open findings: HealthPass seed-data critical finding, remaining mock-data UI paths, live schema/migration reconciliation and DB-backed booking tests, backend URL/driver verification, and historical credential rotation verification.
 
 ## Not yet verified
 
