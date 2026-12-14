@@ -2,16 +2,16 @@
 
 Audit branch: `audit/full-fix` (based on local `main`, commit `a4c0c138`)
 Audit date: 2026-12-14 (Asia/Dhaka)
-Status: Code audit fixes and automated verification are complete on `audit/full-fix`; live database, browser/device, and production-write checks remain unverified and are listed below.
+Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded sample-data paths and production acceptance checks remain open and are listed below.
 
 ## System snapshot
 
 - Repository: Next.js 15.5.20 in `Frontend/`, FastAPI in `Backend/`, Prisma/PostgreSQL plus a separate SQLAlchemy backend.
 - Source inventory: 108 frontend `page.tsx` files, 61 Next route handlers, 13 backend API Python modules.
 - Azure resources (read only): `oxpecker-web` and `oxpecker-api` are Running in `rg-oxpecker-prod`.
-- Azure app-setting presence was queried by name only; values were not read or printed. Web: `DATABASE_URL`, `MEDICAL_DOCUMENT_ENCRYPTION_KEY`, `GEMINI_API_KEY`, Azure Speech key/region, voice flags, API URL, and Supabase variables are set; `AUTH_SESSION_SECRET`, `SECRET_KEY`, and `ENVIRONMENT` are not set. API: `DATABASE_URL` and `SECRET_KEY` are set; `ENVIRONMENT` is not set.
+- Azure app-setting presence was queried by name only; values were not read or printed. Web: `DATABASE_URL`, `MEDICAL_DOCUMENT_ENCRYPTION_KEY`, `GEMINI_API_KEY`, Azure Speech key/region, voice flags, API URL, and Supabase variables are set; `AUTH_SESSION_SECRET` and `SECRET_KEY` are not set. API: `DATABASE_URL`, `SECRET_KEY`, and `ENVIRONMENT` are set after this audit's security setting update. No values were inspected.
 - Local audit worktree has no `.env`/`.env.local` and no `DATABASE_URL`; therefore local DB-backed end-to-end flows cannot be run.
-- Live read-only checks: web `/` 200; web `/api/health` 200 and reported DB `connected`; API `/health` and `/api/v1/health` 200. Unauthenticated `/api/appointments` returned 401. Unauthenticated `/api/patient/360` returned 200; response body was not read.
+- Live checks: web `/` 200; web `/api/health` 200 and reported DB `connected`; API `/health` 200 after the app setting update. `/api/v1/health/ready` returned 404 because the new readiness endpoint is only on the unmerged branch. Unauthenticated `/api/appointments` returned 401. Unauthenticated `/api/patient/360` on the previously served build returned 200; response body was not read. API App Service state is Running.
 - Served build commit is not exposed by either health endpoint, so the deployed commit could not be confirmed.
 
 ## Phase 0 verification results
@@ -38,7 +38,7 @@ Status: Code audit fixes and automated verification are complete on `audit/full-
 
 5. **Emergency patient lookup had anonymous identity and demo-record fallback. FIXED in `7990100`.** Endpoint now requires doctor/hospital/admin session, a specific 10–500 character access reason, writes the database audit row before disclosure, and queries only organization-scoped Prisma `HealthPassCard` records. All seeded-card and Supabase-failure fallbacks are removed. Evidence: `phase1-phase2-enterprise.test.ts` 11/11 passed, including anonymous 401 and patient 403. DB-backed clinician lookup was not tested because the audit worktree has no DB URL.
 
-6. **Azure backend runs with development environment mode. OWNER ACTION.** Azure app-setting names show `ENVIRONMENT` is absent for `oxpecker-api`; `Backend/app/core/config.py:15-18` defaults to `development`, and `Backend/app/api/v1/auth.py` uses that value to decide whether auth cookies get `Secure`. **Impact:** production auth cookies may be emitted without the Secure attribute. After scheduling the expected app restart, run `az webapp config appsettings set --resource-group rg-oxpecker-prod --name oxpecker-api --settings ENVIRONMENT=production`, then verify `/api/v1/health/ready` and inspect auth cookie `Secure` attributes. This live setting was not changed by the branch.
+6. **Azure backend ran with development environment mode. CONFIG FIXED; deploy verification pending.** Azure was missing `ENVIRONMENT`; `Backend/app/core/config.py:15-18` defaults to `development`, and `Backend/app/api/v1/auth.py` uses it to decide whether auth cookies get `Secure`. Set it with `az webapp config appsettings set --resource-group rg-oxpecker-prod --name oxpecker-api --settings ENVIRONMENT=production`. Evidence: Azure CLI returns only the setting name `ENVIRONMENT`, App Service state is Running, and `/health` returns 200 after the change. Verify auth-cookie `Secure` attributes after the updated backend is deployed; the new readiness endpoint currently returns 404 on the old live build.
 
 **Additional critical findings (confirmed):**
 
@@ -63,7 +63,7 @@ Status: Code audit fixes and automated verification are complete on `audit/full-
 
 14. **Frontend health endpoint reported healthy during DB fallback. FIXED in `e9222fe`.** Frontend `/api/health` now reports degraded/503 when DB is missing or unreachable; backend exposes `/api/v1/health/ready` with `SELECT 1` and a 503 on DB failure, while `/health` remains liveness. Evidence: frontend hardening test checks unconfigured DB returns degraded/503; backend readiness tests are included in the 21 passing tests. The live Azure DB returned connected during read-only audit.
 
-15. **Default app UI contains realistic mock records. OPEN MAJOR.** Confirmed in `Frontend/src/app/(app)/assistant/queue/page.tsx`, `/assistant/schedule/page.tsx`, `/assistant/appointments/page.tsx`, `/reports/page.tsx`, and doctor listing/booking pages importing `mockDoctors`. **Impact:** users may mistake sample people/appointments/doctors for real clinical data. Replace with API-backed data and honest empty/error states, or isolate and label a demo environment. This remediation was not completed in this audit branch.
+15. **Default app UI contains realistic mock records. PARTIALLY FIXED; OPEN MAJOR.** Assistant queue and appointments now load saved organization appointments; doctor schedule now displays only database doctors and published availability; reports no longer append example records or show a fabricated report preview. Commits: `835ad84`, `a27e6f8`, `9f57ae8`. The API failure and empty states are explicit. Remaining confirmed sample-data paths include the patient doctor directory/profile/booking (`Frontend/src/app/(app)/doctors/*`, imports `mockDoctors`), assistant patients/patient-list/payments/prescriptions/reports/dashboard, doctor settings and prescription history, plus `health-card` demo fallback. Those paths are not fixed and can still mislead users. This issue is not complete.
 
 ### Minor
 
@@ -79,11 +79,12 @@ Status: Code audit fixes and automated verification are complete on `audit/full-
 - Database-only appointments and build typing: `314def7`, `44eb5fd`.
 - Deployment guard: `9d12b8a`.
 - Dependency, health, requirements, env docs, lint, build config, tests: `0015b8e`, `e9222fe`, `9ede849`, `8a271cd`, `d0af947`, `e00b9f2`, `b04d617`.
-- Open findings: Azure `ENVIRONMENT=production`, live schema/migration reconciliation and DB-backed booking tests, mock-data UI paths, and historical credential cleanup/rotation verification.
+- Mock-data remediation: `835ad84`, `a27e6f8`, `9f57ae8` (partial; see finding 15).
+- Open findings: remaining mock-data UI paths, live schema/migration reconciliation and DB-backed booking tests, backend URL/driver verification, and historical credential rotation verification.
 
 ## Not yet verified
 
 - Browser screenshots/clickthrough for all routes, 360/390 widths, light/dark theme.
 - Live signup/login with a provided test account; cross-user IDOR tests; DB row/slip verification; prescription upload; authenticated voice/TTS A/B audio.
-- Azure production app settings values (only setting names/presence were queried), deployed commit, database schema/migration state, and provider key validity.
+- Azure production app setting values (only names/presence were inspected), deployed commit, database schema/migration state, auth-cookie attribute on the new backend build, and provider key validity.
 - These are not claimed as passes. Fixes are on the audit branch but are not merged or deployed to production.
