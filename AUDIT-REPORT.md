@@ -53,7 +53,7 @@ Status: Phase 0 completed; Critical auth fixes are in progress on `audit/full-fi
 
 9. **Production build was blocked by a TypeScript error. FIXED locally (uncommitted).** `Frontend/src/app/api/ai/voice/turn/route.ts` now serializes each usage counter into a Prisma `InputJsonObject`. Evidence: `npx tsc --noEmit` now passes; targeted ESLint passes. Full production build will be rerun after the audit fixes.
 
-10. **Deploy workflow publishes feature branches to production.** `.github/workflows/azure-deploy.yml:3-7` triggers on `main`, `master`, and every `feature/**` branch; deploy jobs target the production apps `oxpecker-api` and `oxpecker-web`. **Impact:** an ordinary feature push can replace production before review. **Fix:** deploy production only from protected `main`/manual approval; run CI-only checks on branches.
+10. **Deploy workflow published feature branches to production. FIXED locally (uncommitted).** `.github/workflows/azure-deploy.yml` now triggers on `main` pushes and both production jobs require `github.ref == refs/heads/main`, so feature/audit branches and manual dispatches from them cannot deploy. Evidence: branch/ref conditions reviewed in workflow. Branch-protection settings are GitHub-hosted and were not changed.
 
 11. **Dependency tree contains 3 critical and 17 high npm advisories.** Evidence: `npm ci --legacy-peer-deps` audit summary; direct affected packages include Next.js and shadcn, with transitive issues including `cross-spawn`, `proxy-addr`, and others. **Impact:** known vulnerable code ships in production/developer tooling. **Fix:** apply compatible patched versions, review unavoidable major upgrades, rerun tests/build/audit.
 

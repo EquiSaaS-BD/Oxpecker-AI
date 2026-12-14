@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - master
-      - 'feature/**'
   workflow_dispatch:
 
 permissions:
@@ -13,6 +11,7 @@ permissions:
 
 jobs:
   deploy-backend:
+    if: github.ref == 'refs/heads/main'
     name: 🐍 Deploy FastAPI Backend to Azure
     runs-on: ubuntu-latest
     steps:
@@ -53,6 +52,7 @@ jobs:
           package: './backend-deploy.zip'
 
   deploy-frontend:
+    if: github.ref == 'refs/heads/main'
     name: ⚡ Deploy Next.js 15 Frontend to Azure
     runs-on: ubuntu-latest
     steps:
