@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma, withDbTimeout } from '@/lib/prisma';
+import { extractSlots } from '@/lib/voice/doctor-search';
 
 // ============================================
 // Types
@@ -20,6 +21,7 @@ interface Doctor {
   photoUrl: string;
   videoConsult: boolean;
   gender: string | null;
+  slots: ReturnType<typeof extractSlots>;
 }
 
 // GET /api/doctors/search
@@ -58,6 +60,7 @@ export async function GET(request: NextRequest) {
       photoUrl: r.photoUrl || '',
       videoConsult: r.videoConsult,
       gender: r.gender ?? null,
+      slots: extractSlots(r.availableSlots),
     }));
   } catch (error) {
     console.error("DOCTOR_SEARCH_DATABASE_READ_FAILED", error);
