@@ -310,13 +310,13 @@ export const HealthPassBack = forwardRef<HTMLDivElement, Props>(
                 </span>
                 <div className="flex items-center gap-1.5">
                   <a
-                    href={`tel:${card.personal_phone || "+8801712345678"}`}
+                    href={card.personal_phone ? `tel:${card.personal_phone}` : undefined}
                     className="flex items-center gap-1 text-[9px] sm:text-[10px] font-mono font-bold text-sky-800 hover:underline"
                   >
                     <Phone size={9} className="text-sky-600 shrink-0" />
-                    <span>{card.personal_phone || "+880 1712-345678"}</span>
+                    <span>{card.personal_phone || "Not recorded"}</span>
                   </a>
-                  {(card.personal_has_whatsapp ?? true) && (
+                  {card.personal_has_whatsapp && card.personal_phone && (
                     <span className="flex items-center gap-0.5 px-1 py-0.5 bg-emerald-50 rounded border border-emerald-200/90 shadow-2xs" title="WhatsApp Active">
                       <WhatsAppIcon className="w-2.5 h-2.5 shrink-0" />
                       <span className="text-[6.5px] font-bold text-emerald-700">WA</span>
@@ -332,18 +332,18 @@ export const HealthPassBack = forwardRef<HTMLDivElement, Props>(
                     FAMILY (ICE):
                   </span>
                   <span className="text-[8px] font-bold text-slate-800 truncate">
-                    {card.emergency_contact_name || "Fatema Begum"} ({card.emergency_contact_relation || "Mother"})
+                    {card.emergency_contact_name || "Not recorded"} ({card.emergency_contact_relation || "Relationship not recorded"})
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <a
-                    href={`tel:${card.emergency_contact_phone || "+8801819876543"}`}
+                    href={card.emergency_contact_phone ? `tel:${card.emergency_contact_phone}` : undefined}
                     className="flex items-center gap-1 text-[9px] sm:text-[10px] font-mono font-bold text-emerald-700 hover:underline"
                   >
                     <Phone size={9} className="text-emerald-600 shrink-0" />
-                    <span>{card.emergency_contact_phone || "+880 1819-876543"}</span>
+                    <span>{card.emergency_contact_phone || "Not recorded"}</span>
                   </a>
-                  {(card.emergency_has_whatsapp ?? true) && (
+                  {card.emergency_has_whatsapp && card.emergency_contact_phone && (
                     <span className="flex items-center gap-0.5 px-1 py-0.5 bg-emerald-50 rounded border border-emerald-200/90 shadow-2xs" title="WhatsApp Active">
                       <WhatsAppIcon className="w-2.5 h-2.5 shrink-0" />
                       <span className="text-[6.5px] font-bold text-emerald-700">WA</span>
@@ -356,14 +356,14 @@ export const HealthPassBack = forwardRef<HTMLDivElement, Props>(
               <div className="flex items-center gap-1 text-[7.5px] text-slate-500 pt-0.5 border-t border-slate-200/60 truncate">
                 <MapPin size={8} className="text-sky-600 shrink-0" />
                 <span className="truncate">
-                  {card.address || (card.upazila ? `${card.upazila}, ${card.zila}` : "Dhanmondi, Dhaka")}
+                  {card.address || [card.upazila, card.zila].filter(Boolean).join(", ") || "Not recorded"}
                 </span>
               </div>
             </div>
 
             {/* Right (40%): Hospital Barcode & Cardholder Signature */}
             <div className="col-span-5 border-l border-slate-200/80 pl-3 flex flex-col justify-center">
-              <BarcodeSvg value={card.card_number || "HP-2026-8472-1094"} />
+              <BarcodeSvg value={card.card_number || card.id} />
               <div className="flex items-center justify-between pt-0.5 mt-0.5 border-t border-slate-200/60">
                 <span className="text-[6px] text-slate-400 font-mono uppercase tracking-wider">
                   SIGNATURE:

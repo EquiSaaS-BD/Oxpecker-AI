@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { HealthPassCard, MedicalVisit } from "@/types/healthpass";
-import { getHealthCardByNumber, formatDate } from "@/lib/healthpass";
+import { formatDate } from "@/lib/healthpass";
 import { MedicalLoader } from "@/components/shared/MedicalLoader";
 
 export default function ScanPage() {
@@ -20,25 +20,24 @@ export default function ScanPage() {
   const [card, setCard] = useState<HealthPassCard | null>(null);
   const [visits, setVisits] = useState<MedicalVisit[]>([]);
   const [selectedVisit, setSelectedVisit] = useState<MedicalVisit | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
       try {
-        const result = await getHealthCardByNumber(cardId);
-        if (result) {
-          setCard(result.card);
-          setVisits(result.visits);
-          fetch("/api/healthpass/sign", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "audit_scan", healthId: result.card.card_number || cardId }),
-          }).catch(() => {});
-        } else {
-          setError(true);
+        const response = await fetch(`/api/healthpass/scan/${encodeURIComponent(cardId)}`, { cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setError(response.status === 401 || response.status === 403
+            ? "এই HealthPass দেখতে অনুমোদিত স্বাস্থ্যকর্মীর account দিয়ে sign in করুন।"
+            : result.error || "কার্ডটি পাওয়া যায়নি বা যাচাই করা নেই।");
+          return;
         }
-      } catch {
-        setError(true);
+        setCard(result.card);
+        setVisits(Array.isArray(result.visits) ? result.visits : []);
+      } catch (err) {
+        console.error("HEALTHPASS_SCAN_PAGE_LOAD_FAILED", err);
+        setError("HealthPass এখন লোড করা যাচ্ছে না। পরে আবার চেষ্টা করুন।");
       } finally {
         setIsLoading(false);
       }
@@ -58,7 +57,7 @@ export default function ScanPage() {
         </div>
         <h1 className="text-xl font-bold text-slate-900">Invalid HealthPass</h1>
         <p className="text-slate-500 text-sm text-center max-w-sm">
-          এই কার্ড নম্বরটি সঠিক নয় অথবা কার্ডটি নিষ্ক্রিয় করা হয়েছে।
+          {error || "কার্ডটি পাওয়া যায়নি বা যাচাই করা নেই।"}
         </p>
         <p className="text-slate-400 text-xs font-mono">{cardId}</p>
       </div>
@@ -154,10 +153,10 @@ export default function ScanPage() {
                   DOB: {formatDate(card.date_of_birth)}
                 </span>
                 <span className="text-slate-700 font-semibold text-xs bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200">
-                  Status: <strong>{card.marital_status || "Married"}</strong>
+                  Status: <strong>{card.marital_status || "Not recorded"}</strong>
                 </span>
                 <span className="text-sky-800 font-semibold text-xs bg-sky-50 px-2.5 py-0.5 rounded-lg border border-sky-200">
-                  Last Doctor Visit: <strong>{card.last_doctor_visit || (visits[0] ? formatDate(visits[0].visit_date) : "14 Oct 2026")}</strong>
+                  Last Doctor Visit: <strong>{card.last_doctor_visit || (visits[0] ? formatDate(visits[0].visit_date) : "Not recorded")}</strong>
                 </span>
               </div>
             </div>
@@ -169,10 +168,7 @@ export default function ScanPage() {
               <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
                 Personal Phone Number
               </span>
-              <a href={`tel:${card.personal_phone || "+880 1712-345678"}`} className="text-slate-800 font-mono font-bold flex items-center gap-1.5 hover:text-sky-600">
-                <Phone size={12} className="text-sky-600" />
-                <span>{card.personal_phone || "+880 1712-345678"}</span>
-              </a>
+              {card.personal_phone ? <a href={`tel:${card.personal_phone}`} className="text-slate-800 font-mono font-bold flex items-center gap-1.5 hover:text-sky-600"><Phone size={12} className="text-sky-600" /><span>{card.personal_phone}</span></a> : <span>Not recorded</span>}
             </div>
 
             <div className="p-3 bg-rose-50/60 rounded-xl border border-rose-100">
@@ -192,7 +188,7 @@ export default function ScanPage() {
               <MapPin size={14} className="text-sky-600 shrink-0" />
               <span>
                 <strong>Address: </strong>
-                {card.address || `${card.upazila || "Dhanmondi"}, ${card.zila || "Dhaka"}`}
+                {card.address || [card.upazila, card.zila].filter(Boolean).join(", ") || "Not recorded"}
                 {card.post_code ? ` - ${card.post_code}` : ""}
               </span>
             </div>

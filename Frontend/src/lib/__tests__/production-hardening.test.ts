@@ -104,10 +104,11 @@ async function runHardeningTests() {
       currentMedications: ["Amlodipine 5mg"],
       organDonor: true,
     };
-    const qrPayload = encodeOfflineQRPayload(sampleProfile);
+    const qrTestSecret = "unit-test-only-healthpass-qr-secret";
+    const qrPayload = encodeOfflineQRPayload(sampleProfile, "https://test.example", qrTestSecret);
     assert.ok(qrPayload.includes("YUNET1%3A") || qrPayload.startsWith("YUNET1:"));
 
-    const decoded = decodeOfflineQRPayload(qrPayload);
+    const decoded = decodeOfflineQRPayload(qrPayload, qrTestSecret);
     assert.ok(decoded);
     assert.equal(decoded?.healthId, sampleProfile.healthId);
     assert.equal(decoded?.signatureVerified, true);
@@ -117,11 +118,11 @@ async function runHardeningTests() {
     assert.ok(rawToken.startsWith("YUNET1:"));
     const [prefixAndB64, sig] = rawToken.split(".");
     const tampered = `${prefixAndB64.slice(0, -3)}AAA.${sig}`;
-    assert.equal(decodeOfflineQRPayload(tampered), null);
+    assert.equal(decodeOfflineQRPayload(tampered, qrTestSecret), null);
 
     // Tamper with signature
     const badSig = `${prefixAndB64}.00000000000000000000000000000000`;
-    assert.equal(decodeOfflineQRPayload(badSig), null);
+    assert.equal(decodeOfflineQRPayload(badSig, qrTestSecret), null);
   });
 
   // 3. HL7 FHIR R4 Bundle Schema Validation

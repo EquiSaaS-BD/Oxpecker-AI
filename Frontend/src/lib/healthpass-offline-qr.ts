@@ -20,18 +20,12 @@ export interface OfflineEmergencyProfile {
   signatureVerified?: boolean;
 }
 
-const DEFAULT_QR_SIGNING_KEY = "oxpecker-yunet1-healthpass-integrity-key-v1";
-
 function getQrSigningKey(customSecret?: string): string {
   if (customSecret) return customSecret;
-  if (typeof process !== "undefined" && process.env) {
-    return (
-      process.env.NEXT_PUBLIC_HEALTHPASS_QR_KEY ||
-      process.env.HEALTHPASS_QR_SECRET ||
-      DEFAULT_QR_SIGNING_KEY
-    );
-  }
-  return DEFAULT_QR_SIGNING_KEY;
+  const secret = typeof process !== "undefined" ? process.env.HEALTHPASS_QR_SECRET?.trim() : "";
+  if (!secret) throw new Error("HEALTHPASS_QR_SECRET is required to sign or verify a HealthPass QR.");
+  if (typeof window !== "undefined") throw new Error("HealthPass QR signing and verification are server-only.");
+  return secret;
 }
 
 // Pure synchronous FIPS 180-4 SHA-256 + RFC 2104 HMAC-SHA256 for offline browser & Node parity

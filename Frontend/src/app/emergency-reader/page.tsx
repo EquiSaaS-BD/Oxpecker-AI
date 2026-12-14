@@ -13,7 +13,7 @@ import {
   User,
   Calendar
 } from "lucide-react";
-import { decodeOfflineQRPayload, OfflineEmergencyProfile } from "@/lib/healthpass-offline-qr";
+import type { OfflineEmergencyProfile } from "@/lib/healthpass-offline-qr";
 import { Button } from "@/components/ui/button";
 
 export default function EmergencyReaderPage() {
@@ -22,13 +22,35 @@ export default function EmergencyReaderPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
 
+  const verifySignedQr = async (qrData: string) => {
+    setIsLookingUp(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/healthpass/sign", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "verify", qrData }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.profile) throw new Error(data.error || "Signed HealthPass could not be verified.");
+      setProfile(data.profile);
+    } catch (err) {
+      console.error("HEALTHPASS_QR_SCAN_FAILED", err);
+      setProfile(null);
+      setError(err instanceof Error ? err.message : "QR যাচাই করা যায়নি।");
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
   const mapServerPatientToProfile = (patient: any): OfflineEmergencyProfile => ({
     version: 1,
-    healthId: String(patient.card_number || patient.health_id || patient.id || "HP-2026-8841"),
-    fullName: String(patient.full_name_bn || patient.full_name || "অজ্ঞাত রোগী"),
-    bloodGroup: String(patient.blood_group || "O+"),
+    healthId: String(patient.card_number || patient.health_id || patient.id || ""),
+    fullName: String(patient.full_name_bn || patient.full_name || ""),
+    bloodGroup: String(patient.blood_group || ""),
     dateOfBirth: String(patient.date_of_birth || ""),
-    emergencyContact: String(patient.emergency_contact_phone || "16263"),
+    emergencyContact: String(patient.emergency_contact_phone || ""),
     emergencyContactName: String(patient.emergency_contact_name || ""),
     knownAllergies: Array.isArray(patient.allergies) ? patient.allergies : [],
     chronicDiseases: Array.isArray(patient.chronic_conditions) ? patient.chronic_conditions : [],
@@ -76,36 +98,12 @@ export default function EmergencyReaderPage() {
       const queryCard = params.get("cardId") || params.get("query");
 
       if (hash && hash.includes("data=")) {
-        const decoded = decodeOfflineQRPayload(hash);
-        if (decoded) {
-          setProfile(decoded);
-          setError(null);
-          fetch("/api/healthpass/sign", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "audit_scan", healthId: decoded.healthId }),
-          }).catch(() => {});
-        } else {
-          setError("QR কোডের ডিজিটাল সিগনেচার অবৈধ বা ডাটা পরিবর্তন (Tampered) করা হয়েছে। কোডটি পুনরায় স্ক্যান করুন।");
-        }
+        void verifySignedQr(hash);
       } else if (queryCard && queryCard.trim()) {
         setManualInput(queryCard.trim());
         lookupByHealthId(queryCard.trim());
       } else {
-        // Default clean demo patient for preview
-        setProfile({
-          version: 1,
-          healthId: "HP-880-94218",
-          fullName: "মো: রফিকুল ইসলাম (Md. Rafiqul Islam)",
-          bloodGroup: "B+",
-          dateOfBirth: "1984-05-12",
-          emergencyContact: "+8801712345678",
-          emergencyContactName: "স্ত্রী (নাসরিন আক্তার)",
-          knownAllergies: ["Penicillin (পেনিসিলিন)", "Sulfa Drugs"],
-          chronicDiseases: ["Type-2 Diabetes", "Hypertension (উচ্চ রক্তচাপ)"],
-          currentMedications: ["Metformin 500mg", "Losartan 50mg"],
-          organDonor: true
-        });
+        setProfile(null);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,12 +113,7 @@ export default function EmergencyReaderPage() {
     if (isLookingUp) return;
     const trimmed = manualInput.trim();
     if (!trimmed) return;
-    const decoded = decodeOfflineQRPayload(trimmed);
-    if (decoded) {
-      setProfile(decoded);
-      setError(null);
-      return;
-    }
+    if (trimmed.includes("YUNET1:") || trimmed.includes("data=")) return verifySignedQr(trimmed);
     await lookupByHealthId(trimmed);
   };
 
@@ -138,7 +131,7 @@ export default function EmergencyReaderPage() {
             পূর্বের পেজে ফিরুন
           </Link>
           <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
-            DGHS Emergency Triage Mode
+            Authorized Emergency Scan
           </span>
         </div>
 
@@ -184,12 +177,12 @@ export default function EmergencyReaderPage() {
               </div>
 
               {/* Clean Blood Group Pill */}
-              <div className="text-center bg-rose-50 border border-rose-200 rounded-lg px-4 py-2 shrink-0">
+              {profile.bloodGroup && <div className="text-center bg-rose-50 border border-rose-200 rounded-lg px-4 py-2 shrink-0">
                 <span className="text-[10px] uppercase font-bold text-rose-600 block">রক্তের গ্রুপ</span>
                 <span className="text-2xl font-black text-rose-700 leading-tight">
                   {profile.bloodGroup}
                 </span>
-              </div>
+              </div>}
             </div>
 
             {/* Critical Allergies Section */}
@@ -201,7 +194,7 @@ export default function EmergencyReaderPage() {
               <p className="text-xs font-medium text-slate-800">
                 {profile.knownAllergies.length > 0 
                   ? profile.knownAllergies.join(", ") 
-                  : "কোনো জানা ড্রাগ অ্যালার্জি নেই"}
+                  : "এই কার্ডে অ্যালার্জির তথ্য নেই"}
               </p>
             </div>
 
@@ -215,7 +208,7 @@ export default function EmergencyReaderPage() {
                 <p className="text-xs text-slate-600">
                   {profile.chronicDiseases.length > 0 
                     ? profile.chronicDiseases.join(", ") 
-                    : "কোনো ক্রনিক রোগ নেই"}
+                    : "এই কার্ডে রোগের তথ্য নেই"}
                 </p>
               </div>
 
@@ -227,7 +220,7 @@ export default function EmergencyReaderPage() {
                 <p className="text-xs text-slate-600">
                   {profile.currentMedications.length > 0 
                     ? profile.currentMedications.join(", ") 
-                    : "কোনো নিয়মিত ওষুধ নেই"}
+                    : "এই কার্ডে ওষুধের তথ্য নেই"}
                 </p>
               </div>
             </div>
@@ -238,7 +231,7 @@ export default function EmergencyReaderPage() {
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">জরুরি অভিভাবকের নম্বর</span>
                 <p className="text-sm font-bold text-slate-900 mt-0.5">
                   {profile.emergencyContactName ? `${profile.emergencyContactName}: ` : ""}
-                  {profile.emergencyContact || "16263"}
+                  {profile.emergencyContact || "নম্বর নথিভুক্ত নেই"}
                 </p>
               </div>
 

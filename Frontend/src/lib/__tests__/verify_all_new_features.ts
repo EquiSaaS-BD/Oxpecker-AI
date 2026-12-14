@@ -106,9 +106,9 @@ export function runAllVerificationTests() {
     currentMedications: ["Salbutamol Inhaler", "Metformin 500mg"],
     organDonor: true
   };
-  const qrUrl = encodeOfflineQRPayload(testProfile, "https://oxpecker.ai");
+  const qrUrl = encodeOfflineQRPayload(testProfile, "https://oxpecker.ai", "unit-test-only-healthpass-qr-secret");
   console.log(" - Encoded QR URL:", qrUrl.substring(0, 85) + "...");
-  const decodedProfile = decodeOfflineQRPayload(qrUrl);
+  const decodedProfile = decodeOfflineQRPayload(qrUrl, "unit-test-only-healthpass-qr-secret");
   console.log(" - Decoded Name:", decodedProfile?.fullName);
   console.log(" - Decoded Blood Group:", decodedProfile?.bloodGroup);
   console.log(" - Decoded Allergies:", decodedProfile?.knownAllergies.join(", "));
