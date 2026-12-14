@@ -21,13 +21,13 @@ import {
   HeartPulse,
   Award,
   Sparkles,
-  Activity,
   ArrowRight,
   Check,
   Languages,
   ChevronDown,
 } from "lucide-react";
-import { mockDoctors, type DoctorProfile } from "@/lib/mockData";
+import type { DoctorProfile } from "@/lib/mockData";
+import { mapDirectoryDoctor } from "@/lib/doctor-profile";
 import { findDoctorBySlugOrId, getDoctorSlug } from "@/lib/doctor-slug";
 import { useAuth } from "@/context/AuthContext";
 import { GoogleMap } from "@/components/shared/GoogleMap";
@@ -112,8 +112,7 @@ const PROFILE_COPY: Record<
     patientRecommended: "Patient Recommended",
     bioHeading: "Clinical Biography & Profile",
     bioSub: "Overview of specialist expertise, qualifications, and patient care approach",
-    bioSyncPara: (name) =>
-      `As an accredited specialist, ${name} provides comprehensive diagnostic evaluation, rational pharmaceutical prescription management, pre-admission workup, and outpatient follow-ups. All consultations synchronize automatically with the patient's Universal Health Pass, ensuring full emergency continuity.`,
+    bioSyncPara: (name) => `${name}'s profile does not include a biography.`,
     bioLocalizedSummary: (doc) => doc.about,
     clinicalFocus: "Clinical Focus & Treated Procedures",
     chambersHeading: "OPD Chambers & Visiting Hours",
@@ -125,7 +124,7 @@ const PROFILE_COPY: Record<
     selectChamber: "Select This Chamber",
     bookChamber: "Book This Chamber",
     eduHeading: "Education & Board Qualifications",
-    eduSub: "BMDC registered medical degrees and specialist diplomas",
+    eduSub: "Education details supplied in this profile; not independently verified",
     verified: "Verified",
     zeroDupGuarantee: "Zero Duplicate Tests Guarantee",
     healthIdHeading: "Universal Health ID & 1-Second Emergency Continuity",
@@ -138,16 +137,16 @@ const PROFILE_COPY: Record<
     labReview: "Lab Report Review (7 days)",
     free: "FREE",
     nextSlot: "Next Available Slot",
-    slotTime: "Today at 05:30 PM (Chamber Suite 201)",
+    slotTime: "Schedule not listed",
     bookOpdBtn: "Book OPD Appointment",
     aiConsultBtn: "AI Clinical Consultation First",
-    freeCancel: "100% Free Cancellation up to 2 hours before appointment",
+    freeCancel: "",
     hospitalLocation: "Hospital Location",
     emergencyHotline: "Emergency Hotline",
     qualityGuarantee: "Oxpecker Medical Quality Guarantee",
-    guarantee1: "BMDC License strictly verified & attested",
-    guarantee2: "Auto-synced to Universal Health Pass",
-    guarantee3: "No duplicate diagnostic charges",
+    guarantee1: "",
+    guarantee2: "",
+    guarantee3: "",
     availableToday: "Available Today",
   },
   bn: {
@@ -169,10 +168,8 @@ const PROFILE_COPY: Record<
     patientRecommended: "সুপারিশকৃত",
     bioHeading: "ক্লিনিক্যাল পরিচিতি ও প্রোফাইল",
     bioSub: "বিশেষজ্ঞের অভিজ্ঞতা, যোগ্যতা ও চিকিৎসাসেবার সংক্ষিপ্ত বিবরণ",
-    bioSyncPara: (name) =>
-      `নিবন্ধিত বিশেষজ্ঞ হিসেবে ${name} পূর্ণাঙ্গ রোগ নির্ণয়, যুক্তিসঙ্গত প্রেসক্রিপশন ব্যবস্থাপনা এবং নিয়মিত ফলো-আপ সেবা প্রদান করেন। প্রতিটি পরামর্শ স্বয়ংক্রিয়ভাবে রোগীর Universal Health Pass-এ সংরক্ষিত হয়, যা জরুরি মুহূর্তে দ্রুত চিকিৎসায় সহায়তা করে।`,
-    bioLocalizedSummary: (doc) =>
-      `${doc.name} একজন অভিজ্ঞ ${doc.title} (${doc.specialty})। তিনি ${doc.experienceYears}+ বছরের বেশি সময় ধরে ${doc.hospital}-এ আধুনিক ও প্রমাণ-ভিত্তিক চিকিৎসাসেবা প্রদান করছেন।`,
+    bioSyncPara: (name) => `${name}-এর প্রোফাইলে জীবনী দেওয়া নেই।`,
+    bioLocalizedSummary: (doc) => doc.about || `${doc.name}-এর প্রোফাইলে জীবনী দেওয়া নেই।`,
     clinicalFocus: "বিশেষ চিকিৎসা ক্ষেত্রসমূহ",
     chambersHeading: "চেম্বার ও দেখার সময়সূচি",
     chambersSub: "আউটডোর চেম্বার ও পরামর্শের সময়",
@@ -183,7 +180,7 @@ const PROFILE_COPY: Record<
     selectChamber: "এই চেম্বার বেছে নিন",
     bookChamber: "এই চেম্বারে বুক করুন",
     eduHeading: "শিক্ষাগত যোগ্যতা ও ডিগ্রি",
-    eduSub: "বিএমডিসি নিবন্ধিত মেডিকেল ডিগ্রি ও বিশেষজ্ঞ ডিপ্লোমা",
+    eduSub: "প্রোফাইলে দেওয়া শিক্ষার তথ্য; স্বাধীনভাবে যাচাই করা নয়",
     verified: "যাচাইকৃত",
     zeroDupGuarantee: "অপ্রয়োজনীয় পুনরায় টেস্ট রোধ",
     healthIdHeading: "Universal Health ID ও তাৎক্ষণিক ইমার্জেন্সি রেকর্ড",
@@ -196,16 +193,16 @@ const PROFILE_COPY: Record<
     labReview: "রিপোর্ট দেখানো (৭ দিন)",
     free: "ফ্রি",
     nextSlot: "পরবর্তী খালি স্লট",
-    slotTime: "আজ বিকাল ০৫:৩০ (চেম্বার স্যুট ২০১)",
+    slotTime: "সময়সূচি দেওয়া নেই",
     bookOpdBtn: "ওপিডি অ্যাপয়েন্টমেন্ট বুক করুন",
     aiConsultBtn: "আগে AI প্রাথমিক পরামর্শ নিন",
-    freeCancel: "অ্যাপয়েন্টমেন্টের ২ ঘণ্টা আগে পর্যন্ত ১০০% ফ্রি বাতিল সুবিধা",
+    freeCancel: "",
     hospitalLocation: "হাসপাতালের অবস্থান",
     emergencyHotline: "জরুরি হটলাইন",
     qualityGuarantee: "Oxpecker মেডিকেল কোয়ালিটি নিশ্চয়তা",
-    guarantee1: "বিএমডিসি লাইসেন্স কঠোরভাবে যাচাইকৃত",
-    guarantee2: "Universal Health Pass-এ স্বয়ংক্রিয় সিঙ্ক",
-    guarantee3: "কোনো অতিরিক্ত বা ডুপ্লিকেট টেস্ট খরচ নেই",
+    guarantee1: "",
+    guarantee2: "",
+    guarantee3: "",
     availableToday: "আজ উপলব্ধ",
   },
   hi: {
@@ -227,10 +224,8 @@ const PROFILE_COPY: Record<
     patientRecommended: "रोगी अनुशंसित",
     bioHeading: "क्लिनिकल परिचय और प्रोफ़ाइल",
     bioSub: "विशेषज्ञ अनुभव, योग्यता और रोगी देखभाल दृष्टिकोण का विवरण",
-    bioSyncPara: (name) =>
-      `एक मान्यता प्राप्त विशेषज्ञ के रूप में, ${name} संपूर्ण निदान, सुरक्षित प्रिस्क्रिप्शन प्रबंधन और नियमित फॉलो-अप सेवाएँ प्रदान करते हैं। सभी परामर्श स्वतः रोगी के Universal Health Pass में सुरक्षित हो जाते हैं।`,
-    bioLocalizedSummary: (doc) =>
-      `${doc.name} एक अनुभवी ${doc.title} (${doc.specialty}) हैं, जो ${doc.experienceYears}+ वर्षों के क्लिनिकल अनुभव के साथ ${doc.hospital} में साक्ष्य-आधारित चिकित्सा सेवा प्रदान कर रहे हैं।`,
+    bioSyncPara: (name) => `${name} की प्रोफ़ाइल में जीवनी उपलब्ध नहीं है।`,
+    bioLocalizedSummary: (doc) => doc.about || `${doc.name} की प्रोफ़ाइल में जीवनी उपलब्ध नहीं है।`,
     clinicalFocus: "प्रमुख चिकित्सा क्षेत्र और प्रक्रियाएँ",
     chambersHeading: "ओपीडी चैंबर और मिलने का समय",
     chambersSub: "परामर्श कक्ष और समय-सारणी",
@@ -241,7 +236,7 @@ const PROFILE_COPY: Record<
     selectChamber: "यह चैंबर चुनें",
     bookChamber: "यह चैंबर बुक करें",
     eduHeading: "शिक्षा और मेडिकल योग्यताएँ",
-    eduSub: "BMDC पंजीकृत मेडिकल डिग्री और विशेषज्ञ डिप्लोमा",
+    eduSub: "प्रोफ़ाइल में दी गई शिक्षा; स्वतंत्र रूप से सत्यापित नहीं",
     verified: "सत्यापित",
     zeroDupGuarantee: "अनावश्यक दोबारा जांच से बचाव",
     healthIdHeading: "Universal Health ID और त्वरित आपातकालीन रिकॉर्ड",
@@ -254,16 +249,16 @@ const PROFILE_COPY: Record<
     labReview: "लैब रिपोर्ट समीक्षा (7 दिन)",
     free: "निःशुल्क",
     nextSlot: "अगला उपलब्ध स्लॉट",
-    slotTime: "आज शाम 05:30 बजे (चैंबर सूट 201)",
+    slotTime: "समय-सारणी उपलब्ध नहीं",
     bookOpdBtn: "ओपीडी अपॉइंटमेंट बुक करें",
     aiConsultBtn: "पहले AI क्लिनिकल सलाह लें",
-    freeCancel: "अपॉइंटमेंट से 2 घंटे पहले तक 100% निःशुल्क रद्दीकरण",
+    freeCancel: "",
     hospitalLocation: "अस्पताल का स्थान",
     emergencyHotline: "आपातकालीन हेल्पलाइन",
     qualityGuarantee: "Oxpecker मेडिकल गुणवत्ता आश्वासन",
-    guarantee1: "BMDC लाइसेंस पूर्णतः सत्यापित",
-    guarantee2: "Universal Health Pass में स्वतः सिंक",
-    guarantee3: "कोई अतिरिक्त या दोहरा जांच शुल्क नहीं",
+    guarantee1: "",
+    guarantee2: "",
+    guarantee3: "",
     availableToday: "आज उपलब्ध",
   },
 };
@@ -275,7 +270,7 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
   const isGuest = !user;
 
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
-  const [isLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [doctorNotFound, setDoctorNotFound] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -297,18 +292,31 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
 
   useEffect(() => {
     const rawId = resolvedParams.id;
-    const doc = findDoctorBySlugOrId(mockDoctors, rawId);
-
-    // SAFETY: never substitute another doctor's profile for an unknown ID.
-    if (doc) {
-      setDoctor(doc);
-      const canonicalSlug = getDoctorSlug(doc);
-      if (rawId !== canonicalSlug && typeof window !== "undefined") {
-        window.history.replaceState(null, "", `/doctors/${canonicalSlug}`);
-      }
-    } else {
-      setDoctorNotFound(true);
-    }
+    const controller = new AbortController();
+    setIsLoading(true);
+    fetch("/api/doctors/search", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "Doctor directory is unavailable.");
+        return Array.isArray(payload) ? payload : [];
+      })
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        const doc = findDoctorBySlugOrId(rows.map(mapDirectoryDoctor), rawId);
+        if (doc) {
+          setDoctor(doc);
+          const canonicalSlug = getDoctorSlug(doc);
+          if (rawId !== canonicalSlug) window.history.replaceState(null, "", `/doctors/${canonicalSlug}`);
+        } else setDoctorNotFound(true);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error("DOCTOR_PROFILE_LOAD_FAILED", error);
+          setDoctorNotFound(true);
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
+    return () => controller.abort();
   }, [resolvedParams.id]);
 
   const handleBookingClick = () => {
@@ -507,13 +515,13 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
                   <Stethoscope size={13} className="text-sky-600" />
                   {doctor.specialty}
                 </span>
-                <span className="px-3 py-1 rounded-[10px] bg-slate-100 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 font-mono">
+                {doctor.bmdc_reg && <span className="px-3 py-1 rounded-[10px] bg-slate-100 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 font-mono">
                   <ShieldCheck size={13} className="text-emerald-600" />
                   {doctor.bmdc_reg}
-                </span>
+                </span>}
                 <span className="px-3 py-1 rounded-[10px] bg-slate-100 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80" />
-                  {lang === "en" ? doctor.availability : t.availableToday}
+                  {doctor.availability}
                 </span>
               </div>
 
@@ -533,39 +541,31 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
                   <Building size={15} className="text-slate-400 shrink-0" />
                   <span className="font-semibold text-slate-800">{doctor.hospital}</span>
                 </div>
-                <div className="inline-flex items-center gap-1.5 text-slate-800 font-semibold">
+                {doctor.reviews > 0 && <div className="inline-flex items-center gap-1.5 text-slate-800 font-semibold">
                   <Star size={14} className="fill-amber-400 text-amber-400 shrink-0" />
                   <span className="tabular-nums">{doctor.rating.toFixed(1)}</span>
-                  <span className="text-slate-400 font-normal">({doctor.reviews} {t.verifiedReviews})</span>
-                </div>
+                  <span className="text-slate-400 font-normal">({doctor.reviews} reviews)</span>
+                </div>}
               </div>
             </div>
           </div>
 
           {/* Clinical Performance Metric Badges Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mt-6 pt-6 border-t border-slate-100">
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-center">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">{t.experience}</span>
               <strong className="text-lg sm:text-xl font-black text-slate-900">{doctor.experienceYears}+ {t.years}</strong>
-              <span className="text-[10px] text-slate-500 block">{t.clinicalOpd}</span>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-center">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">{t.patientsServed}</span>
-              <strong className="text-lg sm:text-xl font-black text-sky-700">12,000+</strong>
-              <span className="text-[10px] text-slate-500 block">{t.treatedCases}</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Rating</span>
+              <strong className="text-lg sm:text-xl font-black text-sky-700">{doctor.reviews > 0 ? `${doctor.rating.toFixed(1)} / 5` : "No reviews"}</strong>
+              {doctor.reviews > 0 && <span className="text-[10px] text-slate-500 block">{doctor.reviews} reviews</span>}
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-center">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">{t.bmdcVerified}</span>
-              <strong className="text-lg sm:text-xl font-black text-emerald-700">{doctor.qualifications.length} {t.degrees}</strong>
-              <span className="text-[10px] text-slate-500 block">{t.postGradRegistered}</span>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 text-center">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">{t.satisfaction}</span>
-              <strong className="text-lg sm:text-xl font-black text-amber-600">99.4%</strong>
-              <span className="text-[10px] text-slate-500 block">{t.patientRecommended}</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Consultation fee</span>
+              <strong className="text-lg sm:text-xl font-black text-emerald-700">৳ {doctor.fee.toLocaleString()}</strong>
             </div>
           </div>
         </div>
@@ -591,7 +591,7 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
 
             <div className="mt-4 text-sm leading-relaxed text-slate-700 space-y-3 font-normal">
               <p>{t.bioLocalizedSummary(doctor)}</p>
-              <p>{t.bioSyncPara(doctor.name)}</p>
+              <p>{doctor.about || "Doctor biography has not been provided."}</p>
             </div>
 
             {/* Special Clinical Interests */}
@@ -646,7 +646,7 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
                         <div className="flex items-center gap-2">
                           <h3 className="font-bold text-base text-slate-900">{chamber.name}</h3>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                            {chamber.room || "Room 201"}
+                            {chamber.room || "Room not listed"}
                           </span>
                         </div>
                         <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
@@ -665,8 +665,8 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
                       <div className="flex items-center gap-2 text-slate-700">
                         <Clock size={14} className="text-sky-600 shrink-0" />
                         <div>
-                          <span className="font-bold text-slate-900">{chamber.days}</span>
-                          <span className="block text-slate-500">{chamber.time}</span>
+                          <span className="font-bold text-slate-900">{chamber.days || "Schedule not listed"}</span>
+                          {chamber.time && <span className="block text-slate-500">{chamber.time}</span>}
                         </div>
                       </div>
 
@@ -716,9 +716,7 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
                   <p className="text-xs text-slate-500">{t.eduSub}</p>
                 </div>
               </div>
-              <span className="hidden sm:inline-block font-mono text-[11px] text-slate-400">
-                {doctor.bmdc_reg}
-              </span>
+              {doctor.bmdc_reg && <span className="hidden sm:inline-block font-mono text-[11px] text-slate-400">{doctor.bmdc_reg}</span>}
             </div>
 
             <div className="divide-y divide-slate-100">
@@ -749,35 +747,6 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
             </div>
           </div>
 
-          {/* Section 4: Universal Health ID & Admission Continuity */}
-          <div className="bg-white rounded-xl border border-slate-200/80 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div>
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                <Activity size={14} className="text-slate-500" />
-                <span>{t.zeroDupGuarantee}</span>
-              </div>
-              <h3 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight">
-                {t.healthIdHeading}
-              </h3>
-              <p className="text-xs sm:text-[13.5px] text-slate-600 mt-1.5 max-w-xl leading-relaxed">
-                {t.healthIdDesc(doctor.name)}
-              </p>
-            </div>
-            <Link
-              href={
-                user?.role === "hospital"
-                  ? "/hospital/dashboard/health-pass"
-                  : user?.role === "doctor"
-                    ? "/doctor/dashboard/health-pass"
-                    : "/health-card"
-              }
-              className="h-9 px-4 rounded-[10px] bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-            >
-              <span>{t.exploreHealthPass}</span>
-              <ArrowRight size={13} />
-            </Link>
-          </div>
-
         </div>
 
         {/* Right Column (4 cols): Sticky Sidebar (Booking Card, Map & Hospital Info) */}
@@ -797,7 +766,7 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
               </div>
               <span className="text-xs font-medium text-slate-700 bg-slate-100 px-3 py-1 rounded-[10px] inline-flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80" />
-                {lang === "en" ? doctor.availability : t.availableToday}
+                {doctor.availability}
               </span>
             </div>
 
@@ -806,14 +775,6 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
               <div className="flex justify-between items-center py-1 border-b border-slate-50 text-slate-600">
                 <span>{t.newOpd}:</span>
                 <strong className="text-slate-900 font-bold">৳ {doctor.fee.toLocaleString()}</strong>
-              </div>
-              <div className="flex justify-between items-center py-1 border-b border-slate-50 text-slate-600">
-                <span>{t.followUp}:</span>
-                <strong className="text-slate-900 font-bold">৳ {doctor.followUpFee.toLocaleString()}</strong>
-              </div>
-              <div className="flex justify-between items-center py-1 text-slate-600">
-                <span>{t.labReview}:</span>
-                <strong className="text-emerald-600 font-bold">{t.free}</strong>
               </div>
             </div>
 
@@ -824,7 +785,7 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
                 <span>{t.nextSlot}:</span>
               </div>
               <p className="text-slate-600 font-medium pl-3.5">
-                {t.slotTime}
+                {doctor.timeSlots[0] || t.slotTime}
               </p>
             </div>
 
@@ -847,9 +808,6 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
               </button>
             </div>
 
-            <p className="text-[11px] text-slate-400 text-center mt-3">
-              {t.freeCancel}
-            </p>
           </div>
 
           {/* Card 2: Hospital Location & Interactive Map */}
@@ -866,32 +824,14 @@ export default function DoctorProfilePage({ params }: { params: Promise<{ id: st
               {doctor.chambers[0]?.address || doctor.location}
             </p>
 
-            <div className="mt-3.5 h-[220px] w-full rounded-2xl overflow-hidden border border-slate-200 shadow-inner relative z-0 isolate">
-              <GoogleMap
-                lat={doctor.mapLocation.lat}
-                lng={doctor.mapLocation.lng}
-                title={`${doctor.name} - ${doctor.hospital}`}
-                className="h-full w-full"
-              />
-            </div>
+            {doctor.mapLocation.lat !== 0 || doctor.mapLocation.lng !== 0 ? (
+              <div className="mt-3.5 h-[220px] w-full rounded-2xl overflow-hidden border border-slate-200 relative z-0 isolate">
+                <GoogleMap lat={doctor.mapLocation.lat} lng={doctor.mapLocation.lng} title={`${doctor.name} - ${doctor.hospital}`} className="h-full w-full" />
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-slate-500">Map coordinates have not been provided.</p>
+            )}
 
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500">{t.emergencyHotline}:</span>
-              <strong className="text-slate-900 font-bold">+880 1711-098765</strong>
-            </div>
-          </div>
-
-          {/* Card 3: Oxpecker Safety & Quality Guarantee */}
-          <div className="bg-slate-50 rounded-3xl border border-slate-200/90 p-5 space-y-2.5 text-xs text-slate-600">
-            <div className="flex items-center gap-2 text-slate-900 font-bold">
-              <ShieldCheck size={16} className="text-emerald-600" />
-              <span>{t.qualityGuarantee}</span>
-            </div>
-            <ul className="space-y-1.5 pl-6 list-disc text-slate-500 text-[11px]">
-              <li>{t.guarantee1}</li>
-              <li>{t.guarantee2}</li>
-              <li>{t.guarantee3}</li>
-            </ul>
           </div>
 
         </div>

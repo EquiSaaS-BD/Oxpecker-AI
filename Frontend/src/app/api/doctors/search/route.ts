@@ -19,6 +19,8 @@ interface Doctor {
   rating: number;
   reviewCount: number;
   photoUrl: string;
+  lat: number | null;
+  lng: number | null;
   videoConsult: boolean;
   gender: string | null;
   slots: ReturnType<typeof extractSlots>;
@@ -58,6 +60,8 @@ export async function GET(request: NextRequest) {
       rating: r.rating,
       reviewCount: r.reviewCount,
       photoUrl: r.photoUrl || '',
+      lat: r.lat,
+      lng: r.lng,
       videoConsult: r.videoConsult,
       gender: r.gender ?? null,
       slots: extractSlots(r.availableSlots),

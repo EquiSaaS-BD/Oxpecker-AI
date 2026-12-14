@@ -4,7 +4,8 @@ import { use, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowLeft, MapPin, Calendar, Clock, CheckCircle2, Building2 } from "lucide-react";
-import { mockDoctors, DoctorProfile } from "@/lib/mockData";
+import type { DoctorProfile } from "@/lib/mockData";
+import { mapDirectoryDoctor } from "@/lib/doctor-profile";
 import { findDoctorBySlugOrId, getDoctorSlug } from "@/lib/doctor-slug";
 
 import { useAuth } from "@/context/AuthContext";
@@ -33,8 +34,8 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
   const [patientName, setPatientName] = useState(user?.name || "");
   const [patientPhone, setPatientPhone] = useState(user?.phone || "");
   const [patientAge, setPatientAge] = useState("");
-  const [patientGender, setPatientGender] = useState(user?.gender || "Male");
-  const [patientBloodGroup, setPatientBloodGroup] = useState("O+");
+  const [patientGender, setPatientGender] = useState(user?.gender || "");
+  const [patientBloodGroup, setPatientBloodGroup] = useState("");
   const [patientHeightCm, setPatientHeightCm] = useState("");
   const [patientWeightKg, setPatientWeightKg] = useState("");
   const [patientReason, setPatientReason] = useState("");
@@ -56,22 +57,38 @@ export default function BookingPage({ params }: { params: Promise<{ id: string }
         if (p.heightCm) setPatientHeightCm(String(p.heightCm));
         if (p.weightKg) setPatientWeightKg(String(p.weightKg));
       })
-      .catch(() => {});
+      .catch((error) => console.error("BOOKING_PATIENT_PROFILE_LOAD_FAILED", error));
   }, [user]);
 
   useEffect(() => {
     const rawId = resolvedParams.id;
-    const doc = findDoctorBySlugOrId(mockDoctors, rawId);
-    // SAFETY: never substitute another doctor's profile for an unknown ID.
-    if (doc) {
-      setDoctor(doc);
-      const canonicalSlug = getDoctorSlug(doc);
-      if (rawId !== canonicalSlug && typeof window !== "undefined") {
-        window.history.replaceState(null, "", `/doctors/${canonicalSlug}/book${window.location.search}`);
-      }
-    } else {
-      setDoctorNotFound(true);
-    }
+    const controller = new AbortController();
+    fetch("/api/doctors/search", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "Doctor directory is unavailable.");
+        return Array.isArray(payload) ? payload : [];
+      })
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        const doc = findDoctorBySlugOrId(rows.map(mapDirectoryDoctor), rawId);
+        if (!doc) {
+          setDoctorNotFound(true);
+          return;
+        }
+        setDoctor(doc);
+        const canonicalSlug = getDoctorSlug(doc);
+        if (rawId !== canonicalSlug) {
+          window.history.replaceState(null, "", `/doctors/${canonicalSlug}/book${window.location.search}`);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error("BOOKING_DOCTOR_LOAD_FAILED", error);
+          setDoctorNotFound(true);
+        }
+      });
+    return () => controller.abort();
   }, [resolvedParams.id]);
 
   if (doctorNotFound) {

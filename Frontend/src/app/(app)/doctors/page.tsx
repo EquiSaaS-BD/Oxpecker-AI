@@ -17,7 +17,8 @@ import {
   Check
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { mockDoctors } from "@/lib/mockData";
+import type { DoctorProfile } from "@/lib/mockData";
+import { mapDirectoryDoctor } from "@/lib/doctor-profile";
 import { DoctorCard } from "@/components/doctors/DoctorCard";
 import { DoctorFilterModal } from "@/components/doctors/DoctorFilterModal";
 import { Pagination } from "@/components/ui/Pagination";
@@ -83,7 +84,9 @@ function DoctorCardSkeleton() {
 }
 
 export default function DoctorsPage() {
-  const [isLoading] = useState(false);
+  const [doctors, setDoctors] = useState<DoctorProfile[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [directoryError, setDirectoryError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [recommendedSpecialty, setRecommendedSpecialty] = useState<string | null>(null);
   const [fromReportId, setFromReportId] = useState<string | null>(null);
@@ -99,6 +102,31 @@ export default function DoctorsPage() {
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsLoading(true);
+      setDirectoryError(null);
+      try {
+        const query = searchQuery.trim();
+        const url = query ? `/api/doctors/search?q=${encodeURIComponent(query)}` : "/api/doctors/search";
+        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "Doctor directory is unavailable.");
+        const rows = Array.isArray(payload) ? payload : Array.isArray(payload.results) ? payload.results : [];
+        setDoctors(rows.map(mapDirectoryDoctor).filter((doctor: DoctorProfile) => doctor.id && doctor.name));
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setDoctors([]);
+          setDirectoryError(error instanceof Error ? error.message : "Doctor directory is unavailable.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
+    }, 200);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [searchQuery]);
 
   // Pagination State (21 items per page)
   const ITEMS_PER_PAGE = 21;
@@ -166,12 +194,9 @@ export default function DoctorsPage() {
     }
   };
 
-  const filteredDoctors = mockDoctors.filter(doc => {
-    const matchesSearch = doc.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      doc.specialty.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      doc.hospital.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredDoctors = doctors.filter(doc => {
     const matchesFee = !maxFee || (Number(doc.fee) || 0) <= maxFee;
-    return matchesSearch && matchesFee;
+    return matchesFee;
   });
 
   const sortedDoctors = [...filteredDoctors].sort((a, b) => {
@@ -437,8 +462,8 @@ export default function DoctorsPage() {
                 <div className="w-16 h-16 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center mb-4">
                   <Search size={24} className="text-slate-500" />
                 </div>
-                <h3 className="text-[18px] font-bold text-slate-900 mb-1">No results</h3>
-                <p className="text-[14px] text-slate-500">Try adjusting your filters.</p>
+                <h3 className="text-[18px] font-bold text-slate-900 mb-1">{directoryError ? "Doctor directory unavailable" : "No doctors found"}</h3>
+                <p className="text-[14px] text-slate-500">{directoryError || "No matching doctor records are available in the database."}</p>
                 <button 
                   onClick={() => {
                     setSearchQuery("");

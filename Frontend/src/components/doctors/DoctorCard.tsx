@@ -43,21 +43,18 @@ export function DoctorCard({ doctor }: DoctorCardProps) {
                 <span className="font-bold text-slate-700 text-base tracking-wide">{initials}</span>
               )}
             </div>
-            <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" title="Active BMDC License" />
           </div>
 
           <div className="flex flex-col items-end gap-1">
-            <div className="inline-flex items-center gap-1" aria-label={`Rated ${doctor.rating.toFixed(1)} out of 5 from ${doctor.reviews} reviews`}>
-              <Star size={13} className="fill-amber-400 text-amber-400 shrink-0" />
-              <span className="text-xs font-bold tabular-nums text-slate-900">
-                {doctor.rating.toFixed(1)}
-              </span>
-              <span className="text-[11px] font-normal tabular-nums text-slate-400">
-                ({doctor.reviews})
-              </span>
-            </div>
+            {doctor.reviews > 0 ? (
+              <div className="inline-flex items-center gap-1" aria-label={`Rated ${doctor.rating.toFixed(1)} out of 5 from ${doctor.reviews} reviews`}>
+                <Star size={13} className="fill-amber-400 text-amber-400 shrink-0" />
+                <span className="text-xs font-bold tabular-nums text-slate-900">{doctor.rating.toFixed(1)}</span>
+                <span className="text-[11px] font-normal tabular-nums text-slate-400">({doctor.reviews})</span>
+              </div>
+            ) : <span className="text-[11px] text-slate-400">No reviews</span>}
             <span className="text-[10px] font-mono font-medium text-slate-500 tracking-wide">
-              {doctor.bmdc_reg}
+            {doctor.bmdc_reg || ""}
             </span>
           </div>
         </div>
