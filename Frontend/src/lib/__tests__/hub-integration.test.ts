@@ -17,6 +17,9 @@ import {
 } from "../integration-auth";
 import { isRouteAuthorizedForRole, PUBLIC_ROUTES } from "../rbac";
 
+// This suite deliberately exercises its isolated in-memory adapter when no test database is configured.
+process.env.HUB_IN_MEMORY_TEST_MODE = "true";
+
 async function runHubIntegrationTests() {
   let passed = 0;
   let failed = 0;
