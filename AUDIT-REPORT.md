@@ -1,8 +1,8 @@
 # Oxpecker AI — Full Project Audit Report
 
 Audit branch: `audit/full-fix` (based on local `main`, commit `a4c0c138`)
-Audit date: 2026-12-14 (Asia/Dhaka)
-Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded sample-data paths and production acceptance checks remain open and are listed below.
+Audit date: 2026-12-15 (Asia/Dhaka)
+Status: Follow-up fixes are on `audit/full-fix`; important owner actions and production acceptance checks remain open and are listed below. This is not a complete end-to-end production sign-off.
 
 ## System snapshot
 
@@ -15,6 +15,14 @@ Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded samp
 - Served build commit is not exposed by either health endpoint, so the deployed commit could not be confirmed.
 
 ## Phase 0 verification results
+
+### Follow-up verification on 2026-12-15
+
+- `npx tsc --noEmit`: passed after the DB-only HealthPass, signed QR, biometric honesty, and real doctor-directory changes.
+- `npm run lint`: passed with no warnings/errors after the follow-up changes.
+- `npm test`: all nine configured suites passed (RBAC 69, prescription 22, production hardening 10, hub integration 7, Neurapex/SaaS 7, pairing 3, enterprise 11, Google OAuth 3, session sync 4). Expected Prisma errors are printed by tests that explicitly exercise missing-DB behavior; the local worktree has no `DATABASE_URL`, so these runs are not proof of live DB writes.
+- `npm run build`: passed; Prisma Client generated and Next.js compiled all routes, generated 141 static pages, and emitted the route table. The existing edge-runtime static-generation warning remains.
+- No frontend/browser capture or authenticated DB transaction was run. Do not interpret a green build as proof of a real HealthPass, QR scan, biometric verification, or appointment row.
 
 - Initial `npm ci --legacy-peer-deps` reported 34 advisories (14 moderate, 17 high, 3 critical). After dependency overrides and lockfile updates, `npm audit --audit-level=moderate` reports **0 vulnerabilities**.
 - `npx tsc --noEmit`: **passed** after the voice metadata Prisma JSON type fix (`44eb5fd`).
@@ -44,7 +52,11 @@ Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded samp
 
 - **Google OAuth check was an unauthenticated account-takeover endpoint. FIXED in `d95c587`.** The API now verifies the Google bearer token and verified email through Google userinfo before account lookup, rate-limits attempts, removes the JSON bearer token, and does not cache the response. Evidence: `google-oauth.test.ts` 3/3 passed; targeted ESLint passed. Live provider sign-in remains unverified without a test account.
 - **Password login accepted a caller-supplied local profile and seeded shared passwords. FIXED in `a40c5d3` and `6c5de95`.** Login no longer sends browser profile hashes; the API rejects local-profile sign-in. Seeded identities are reserved and demo login is available only with explicit non-production `ENABLE_DEMO_ACCOUNTS=true`. Evidence: `phase1-phase2-enterprise.test.ts` 11/11 passed; DB-backed login was not run.
-- **HealthPass API can create and return seeded identity/medical data as a real user's card. OPEN CRITICAL.** `Frontend/src/app/api/healthpass/card/route.ts` imports `INITIAL_HEALTH_CARDS` and `MOCK_MEDICAL_VISITS`, `getOrSeedPatientCard()` creates a database row from the first seed template during GET when the user has no card, and the response returns mock visits. `Frontend/src/lib/healthpass.ts` also has `getHealthCard()` returning the first seeded card and mock visits; `Frontend/src/app/(app)/health-card/page.tsx` invokes that fallback. **Impact:** fabricated identity, allergy, medication, and visit details may be presented as a real patient's health record. Stop seed-based reads and implement a verified, DB-backed card creation path; audit existing rows without exposing patient data before any cleanup. This was not fixed because existing production rows could be real or previously seeded and cannot be safely distinguished without a reviewed data migration and staging/test account.
+- **HealthPass presented seed records as real patient data. FIXED IN CODE in `65f88ee`; legacy DB review remains OWNER ACTION.** HealthPass GET no longer creates/returns seeded cards or mock visits; card create/update is per authenticated patient and pending until trusted verification; patient UI has no local mock fallback. QR scan now requires clinician role, an active DB row, server-side secret, and successful audit log before disclosure. The HMAC key no longer has a hardcoded default or `NEXT_PUBLIC_` path. Evidence: typecheck, lint, all configured test suites, and build pending at report time. Existing production rows still need an owner-reviewed query to identify any historical demo records before cleanup. `HEALTHPASS_QR_SECRET` must be configured server-side; absent configuration returns 503. No real DB card/scan was exercised.
+
+- **Biometric endpoints reported fabricated face/NID identity success. FIXED IN CODE in `d52459f`.** Removed the mock NID registry, OCR fallback person, byte-histogram “face match,” fake liveness score, fingerprint timeout success, quick-verify, and skip bypass. OCR is now authenticated, bounded, and labeled unverified; face/visual match endpoints return an explicit provider-unavailable response rather than a false match. Evidence: typecheck, lint, and the configured tests pass. A trusted government NID/biometric provider is not configured, so those verification features remain unavailable by design until an owner-approved provider integration is supplied.
+
+- **Emergency record search exposed cross-user/tenant data without a clinician session and could fall back to sample registry data. FIXED IN CODE in `5db790d`.** Lookup is role-protected, organization-scoped to PostgreSQL, audited before results return, and fails 503 on DB/audit failure. Evidence: lint/typecheck and current production-hardening authorization tests pass. No authenticated live DB lookup was performed.
 
 ### Major
 
@@ -64,7 +76,9 @@ Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded samp
 
 14. **Frontend health endpoint reported healthy during DB fallback. FIXED in `e9222fe`.** Frontend `/api/health` now reports degraded/503 when DB is missing or unreachable; backend exposes `/api/v1/health/ready` with `SELECT 1` and a 503 on DB failure, while `/health` remains liveness. Evidence: frontend hardening test checks unconfigured DB returns degraded/503; backend readiness tests are included in the 21 passing tests. The live Azure DB returned connected during read-only audit.
 
-15. **Default app UI contains realistic mock records. PARTIALLY FIXED; OPEN MAJOR.** Assistant queue and appointments now load saved organization appointments; doctor schedule now displays only database doctors and published availability; reports no longer append example records or show a fabricated report preview. Commits: `835ad84`, `a27e6f8`, `9f57ae8`. The API failure and empty states are explicit. Remaining confirmed sample-data paths include the patient doctor directory/profile/booking (`Frontend/src/app/(app)/doctors/*`, imports `mockDoctors`), assistant patients/patient-list/payments/prescriptions/reports/dashboard, doctor settings and prescription history, plus `health-card` demo fallback. Those paths are not fixed and can still mislead users. This issue is not complete.
+15. **Default app UI contains realistic mock records. PARTIALLY FIXED; OPEN MAJOR.** Assistant queue, appointments, schedule, and reports had earlier fixes (`835ad84`, `a27e6f8`, `9f57ae8`). This follow-up replaces the patient doctor directory, profile, and booking pages' static `mockDoctors` source with the DB doctor API and removes invented ratings, BMDC, patient totals, satisfaction, clinic times, and hotline claims (`7fe133c`). HealthPass mock fallbacks are addressed above. Remaining confirmed sample-data UI paths include assistant patients/patient-list/payments/prescriptions/reports/dashboard, doctor settings and prescription history, and patient appointment UI; these still require a scoped pass. This finding is not complete.
+
+16. **Patient Hub returned in-memory “success” after DB write failures and initialized fabricated records. FIXED IN CODE in `5e25f80`.** The memory initializer is now empty, test memory mode is explicit, and production persistence errors are logged and returned as errors. Evidence: hub integration suite 7/7 passed with the test adapter, typecheck/lint pass. Tests deliberately log missing-DB behavior; no real DB write was checked.
 
 ### Minor
 
@@ -76,12 +90,12 @@ Status: Core code audit fixes are on `audit/full-fix`; additional hardcoded samp
 
 ## Fix summary and commit map
 
-- Authentication/security: `d95c587`, `7e91486`, `a40c5d3`, `6c5de95`, `d516f5e`, `7990100`.
+- Authentication/security: `d95c587`, `7e91486`, `a40c5d3`, `6c5de95`, `d516f5e`, `7990100`, `d52459f`, `5db790d`, `65f88ee`.
 - Database-only appointments and build typing: `314def7`, `44eb5fd`.
 - Deployment guard: `9d12b8a`.
 - Dependency, health, requirements, env docs, lint, build config, tests: `0015b8e`, `e9222fe`, `9ede849`, `8a271cd`, `d0af947`, `e00b9f2`, `b04d617`.
-- Mock-data remediation: `835ad84`, `a27e6f8`, `9f57ae8` (partial; see finding 15).
-- Open findings: HealthPass seed-data critical finding, remaining mock-data UI paths, live schema/migration reconciliation and DB-backed booking tests, backend URL/driver verification, and historical credential rotation verification.
+- Mock-data remediation: `835ad84`, `a27e6f8`, `9f57ae8`, `7fe133c`, `5e25f80` (partial; see findings 15–16).
+- Open findings: remaining mock-data UI paths, existing HealthPass DB row review, trusted biometric provider, production `HEALTHPASS_QR_SECRET` configuration, live schema/migration reconciliation and DB-backed booking/scan tests, backend URL/driver verification, and historical credential rotation verification.
 
 ## Not yet verified
 
