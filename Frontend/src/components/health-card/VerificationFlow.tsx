@@ -9,7 +9,6 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import type { VerificationStep } from "@/types/healthpass";
 import { ImageUploadCropper } from "@/components/shared/ImageUploadCropper";
-import { BiometricVerificationModal } from "@/components/health-card/BiometricVerificationModal";
 
 interface VerificationData {
   idType: "nid" | "birth_cert";
@@ -47,12 +46,9 @@ const COMMON_ALLERGIES = [
   "Latex", "Peanuts", "Shellfish", "Eggs",
 ];
 
-export default function VerificationFlow({ profileImage, userName, onComplete, onCancel }: Props) {
+export default function VerificationFlow({ profileImage, onComplete, onCancel }: Props) {
   const [currentStep, setCurrentStep] = useState<VerificationStep>("identity");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [faceVerified, setFaceVerified] = useState(false);
-  const [showBiometricModal, setShowBiometricModal] = useState(false);
-  const [faceMatchScore, setFaceMatchScore] = useState<number>(94.5);
 
   const [data, setData] = useState<VerificationData>({
     idType: "nid",
@@ -110,18 +106,13 @@ export default function VerificationFlow({ profileImage, userName, onComplete, o
     }));
   };
 
-  const handleFaceVerify = async () => {
-    setIsProcessing(true);
-    await new Promise((r) => setTimeout(r, 150));
-    setFaceVerified(true);
-    setIsProcessing(false);
-  };
-
   const handleComplete = async () => {
     setIsProcessing(true);
-    await new Promise((r) => setTimeout(r, 150));
-    onComplete(data);
-    setIsProcessing(false);
+    try {
+      await onComplete(data);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const canProceedIdentity =
@@ -368,108 +359,11 @@ export default function VerificationFlow({ profileImage, userName, onComplete, o
               </div>
             )}
 
-            {/* Step 3: Face Verification */}
+            {/* Step 3: Verification status */}
             {currentStep === "face" && (
-              <div className="space-y-4">
-                <div>
-                  <h3 className="font-bold text-slate-800 mb-1">ফেস ভেরিফিকেশন</h3>
-                  <p className="text-sm text-slate-500">আপনার ছবির সাথে মিলিয়ে পরিচয় যাচাই করুন</p>
-                </div>
-
-                <div className="flex flex-col items-center gap-6 py-4">
-                  {/* Side by side comparison */}
-                  <div className="flex items-center gap-6">
-                    <div className="text-center">
-                      <div className="w-24 h-28 rounded-xl overflow-hidden border-2 border-slate-200 bg-slate-100">
-                        {data.photo ? (
-                          <img src={data.photo} alt="Uploaded" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-slate-300">
-                            <Camera size={24} />
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-medium mt-1.5">আপলোড করা ছবি</p>
-                    </div>
-
-                    <div className="flex flex-col items-center gap-1">
-                      {faceVerified ? (
-                        <CheckCircle2 size={28} className="text-emerald-500" />
-                      ) : (
-                        <div className="w-7 h-0.5 bg-slate-300 rounded-full" />
-                      )}
-                      <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">
-                        {faceVerified ? "Match" : "VS"}
-                      </span>
-                    </div>
-
-                    <div className="text-center">
-                      <div className={`w-24 h-28 rounded-xl overflow-hidden border-2 bg-slate-100 ${
-                        faceVerified ? "border-emerald-300" : "border-slate-200"
-                      }`}>
-                        {profileImage ? (
-                          <img src={profileImage} alt="Profile" className="w-full h-full object-cover" />
-                        ) : data.photo ? (
-                          <img src={data.photo} alt="Profile" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-slate-300">
-                            <ScanFace size={24} />
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-medium mt-1.5">প্রোফাইল ছবি</p>
-                    </div>
-                  </div>
-
-                  {faceVerified ? (
-                    <div className="flex flex-col items-center gap-1 bg-emerald-50 px-5 py-3 rounded-2xl border border-emerald-200">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 size={18} className="text-emerald-600" />
-                        <span className="text-sm font-bold text-emerald-800">পরিচয় ও ফেস সফলভাবে যাচাই হয়েছে</span>
-                      </div>
-                      <span className="text-[11px] text-emerald-600 font-mono">
-                        AI Match Score: {faceMatchScore}% • Biometric Authenticated
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col sm:flex-row items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setShowBiometricModal(true)}
-                        className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-sky-600 to-indigo-600 text-white rounded-xl font-bold text-sm shadow-md hover:from-sky-700 hover:to-indigo-700 transition-all cursor-pointer"
-                      >
-                        <ScanFace size={16} />
-                        <span>স্মার্ট বায়োমেট্রিক ও ফেস ম্যাচিং করুন</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleFaceVerify}
-                        disabled={isProcessing}
-                        className="text-xs text-slate-500 hover:text-slate-700 underline font-semibold py-2 px-3"
-                      >
-                        {isProcessing ? "যাচাই করা হচ্ছে..." : "কুইক ভেরিফাই (Quick Match)"}
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Biometric Verification Modal */}
-                  <BiometricVerificationModal
-                    isOpen={showBiometricModal}
-                    onClose={() => setShowBiometricModal(false)}
-                    userName={userName}
-                    initialPhoto={data.photo || profileImage}
-                    onVerified={(verified) => {
-                      setFaceVerified(true);
-                      setFaceMatchScore(verified.faceMatchScore);
-                      if (verified.photo) {
-                        setData((p) => ({ ...p, photo: verified.photo, idNumber: verified.nid || p.idNumber }));
-                      }
-                      setShowBiometricModal(false);
-                      goNext();
-                    }}
-                  />
-                </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 space-y-2">
+                <h3 className="font-bold text-amber-900">পরিচয় যাচাই এখনো সংযুক্ত নয়</h3>
+                <p className="text-sm text-amber-800">এই সিস্টেমে সরকারি NID বা নির্ভরযোগ্য biometric যাচাই নেই। তথ্য জমা দিলে কার্ডটি pending থাকবে; যাচাই হয়েছে বলে দেখানো হবে না।</p>
               </div>
             )}
 
@@ -523,18 +417,9 @@ export default function VerificationFlow({ profileImage, userName, onComplete, o
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2 bg-sky-50 rounded-xl p-4">
-                    {faceVerified ? (
-                      <>
-                        <CheckCircle2 size={16} className="text-emerald-600" />
-                        <span className="text-sm font-medium text-emerald-700">ফেস ভেরিফিকেশন সম্পন্ন</span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle size={16} className="text-amber-500" />
-                        <span className="text-sm font-medium text-amber-600">ফেস ভেরিফিকেশন স্কিপ করা হয়েছে</span>
-                      </>
-                    )}
+                  <div className="flex items-center gap-2 bg-amber-50 rounded-xl p-4">
+                    <AlertTriangle size={16} className="text-amber-500" />
+                    <span className="text-sm font-medium text-amber-700">তথ্য জমার পর পরিচয় যাচাই pending থাকবে</span>
                   </div>
                 </div>
               </div>
